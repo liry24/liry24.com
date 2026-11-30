@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { signOut, user } = useAppSession()
+const { signOut, user, isLocalAdmin } = useAppSession()
 useHead({ title: 'Settings' })
 </script>
 
@@ -15,6 +15,7 @@ useHead({ title: 'Settings' })
             <UDashboardNavbar title="Settings" icon="mingcute:settings-1-fill">
                 <template #right>
                     <UButton
+                        v-if="!isLocalAdmin"
                         label="Sign out"
                         icon="mingcute:exit-line"
                         variant="outline"
@@ -46,7 +47,6 @@ useHead({ title: 'Settings' })
                             variant="soft"
                             color="success"
                             size="sm"
-                            class="text-green-800 dark:text-green-300"
                         />
                     </template>
                 </UUser>

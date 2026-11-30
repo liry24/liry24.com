@@ -10,6 +10,12 @@ const props = defineProps({
         }),
     },
 })
+
+const retryAdminPath = computed(() => {
+    const data: unknown = props.error.data
+    if (data && typeof data === 'object' && 'retryAdminPath' in data)
+        return adminRedirect(data.retryAdminPath)
+})
 </script>
 
 <template>
@@ -24,6 +30,14 @@ const props = defineProps({
                 {{ props.error.statusText }}
             </h2>
             <UButton
+                v-if="retryAdminPath"
+                :to="retryAdminPath"
+                external
+                label="Retry Pocket ID sign-in"
+                variant="soft"
+                size="lg"
+            />
+            <UButton
                 to="/"
                 label="Back to Home"
                 icon="mingcute:arrow-left-line"
@@ -34,15 +48,3 @@ const props = defineProps({
         </UMain>
     </UApp>
 </template>
-
-<style>
-.page-enter-active,
-.page-leave-active {
-    transition: all 0.4s;
-}
-.page-enter-from,
-.page-leave-to {
-    opacity: 0;
-    filter: blur(1rem);
-}
-</style>

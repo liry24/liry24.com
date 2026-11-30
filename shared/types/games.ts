@@ -1,6 +1,6 @@
-import type { MediaReference, PortfolioItem } from '../schemas/content.js'
+import type { GameRecordData, MediaReference, PortfolioItem } from '../types/content.js'
 
-export type GamePosition = {
+type GamePosition = {
     value: number
     label: string
     image?: MediaReference | null
@@ -23,7 +23,7 @@ export type GameValue = {
     color?: string | null
 }
 
-export type GameData = {
+type GameData = {
     slug: string
     igdbId: number
     name: string
@@ -33,13 +33,40 @@ export type GameData = {
     metrics?: Array<GameMetric> | null
 }
 
-export type GameSearchResult = Pick<GameData, 'igdbId' | 'slug' | 'name' | 'cover'> & {
+export type GameSearchResult = Pick<GameData, 'igdbId' | 'slug' | 'name' | 'cover' | 'icon'> & {
     id?: string
+}
+
+export type GameSearchSource = 'igdb' | 'emulator'
+
+export interface GameSearchResponse {
+    games: Array<GameSearchResult>
+    warning: string
+    source?: GameSearchSource
+}
+
+export interface GameCatalogItem {
+    id: string
+    data: GameRecordData
+}
+
+export interface GameCatalogMeta {
+    postCount: number
+    publishedMetricKeys: Array<string>
+    draftMetricStatIds: Record<string, Array<string>>
+}
+
+export interface GameCatalogResponse {
+    items: Array<GameCatalogItem>
+    meta?: Record<string, GameCatalogMeta>
 }
 
 export type GameMentionData = Pick<GameData, 'name' | 'slug' | 'icon' | 'cover'>
 
-export type GameStatsDisplay = Pick<GameData, 'name' | 'slug' | 'primaryMetric' | 'metrics'>
+export type GameStatsDisplay = Pick<
+    GameData,
+    'name' | 'slug' | 'cover' | 'icon' | 'primaryMetric' | 'metrics'
+>
 
 export interface GameStatsPage {
     items: Array<PortfolioItem<'gameStats'>>

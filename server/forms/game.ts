@@ -1,11 +1,5 @@
-import { createError } from 'nuxt/server'
 import { defineForm } from 'vite-hub/forms'
 import { z } from 'zod'
-
-import { gameFieldsSchema } from '../../shared/schemas/content.js'
-import { authorizeAdminForm, handleFormDomainError } from '../utils/forms.js'
-import { gameCatalog } from '../utils/gameCatalog.js'
-import { validateGameSave } from '../utils/gameValidation.js'
 
 const gameFormSchema = z.object({
     id: z.string().min(1),
@@ -24,9 +18,8 @@ export default defineForm({
             const { id } = submission.data
             const games = gameCatalog()
             const existing = await games.get(id)
-            if (!existing) {
-                throw createError({ status: 404, statusText: 'Import the game from IGDB first.' })
-            }
+            if (!existing) throw createError({ status: 404, statusText: 'Game not found.' })
+
             const data = {
                 ...submission.data.data,
                 order: submission.data.data.order ?? existing.data.order ?? 0,

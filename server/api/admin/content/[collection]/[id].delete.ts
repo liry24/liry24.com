@@ -1,29 +1,16 @@
 import content from '#server/content'
-import { contentCollectionNames } from '#shared/schemas/content'
-
-const validCollections = new Set<string>(contentCollectionNames)
-
-function parseCollectionName(raw: string | undefined): ContentCollectionName {
-    if (!raw || !validCollections.has(raw)) {
-        throw createError({ status: 404, statusText: 'Collection not found' })
-    }
-    const matched = contentCollectionNames.find((name) => name === raw)
-    if (!matched) {
-        throw createError({ status: 404, statusText: 'Collection not found' })
-    }
-    return matched
-}
 
 export default defineEventHandler(async (event) => {
     const session = await requireAdminSession(event)
     const collectionName = parseCollectionName(getRouterParam(event, 'collection'))
-    const rawId = getRouterParam(event, 'id')
-    if (!rawId) {
-        throw createError({ status: 404, statusText: 'Document not found' })
-    }
-    const id = decodeURIComponent(rawId)
+    const id = readDecodedRouterParam(event, 'id', 'Document not found')
+
     const publishDeletion = getQuery(event).publish === 'true'
     const col = content.collection(collectionName)
+    if (collectionName === 'posts' && publishDeletion) {
+        const published = await content.collection('posts').get(id, { ref: 'published' })
+        if (published && !(await claimPostSlugs(id, published.data.slug))) throw postSlugConflict()
+    }
     await col.remove(id)
     if (publishDeletion) {
         await content.publish({

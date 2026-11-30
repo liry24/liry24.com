@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { sessions, busy, failure, current, refresh, revoke, revokeOthers, signOut } =
     useAdminSessions()
+const { isLocalAdmin } = useAppSession()
 const devices = computed(() =>
     sessions.value.map((session) => ({ session, ...adminSessionDevice(session.userAgent) })),
 )
@@ -26,7 +27,6 @@ const devices = computed(() =>
             :title="failure"
             color="error"
             variant="subtle"
-            :ui="{ title: 'text-red-700 dark:text-red-400' }"
             class="mb-4"
         />
         <p class="text-muted mb-2 text-sm">
@@ -51,7 +51,6 @@ const devices = computed(() =>
                             v-if="item.session.id === current?.id"
                             label="Current session"
                             color="success"
-                            class="text-green-800 dark:text-green-300"
                             variant="subtle"
                         />
                     </div>
@@ -92,7 +91,7 @@ const devices = computed(() =>
                     </dl>
                 </div>
                 <UButton
-                    v-if="item.session.id === current?.id"
+                    v-if="item.session.id === current?.id && !isLocalAdmin"
                     label="Sign out"
                     variant="subtle"
                     color="neutral"
@@ -100,11 +99,10 @@ const devices = computed(() =>
                     @click="signOut()"
                 />
                 <UButton
-                    v-else
+                    v-else-if="item.session.id !== current?.id"
                     label="Revoke"
                     variant="subtle"
                     color="error"
-                    class="text-red-700 dark:text-red-400"
                     :disabled="busy"
                     @click="revoke(item.session.token)"
                 />

@@ -6,6 +6,10 @@ const reserved = new Set([
     'works',
     'posts',
     'media',
+    'avatar.png',
+    'avatar.jpg',
+    'avatar.jpeg',
+    'avatar.webp',
     'favicon.ico',
     'robots.txt',
     'sitemap.xml',
@@ -14,11 +18,8 @@ const reserved = new Set([
 ])
 
 const hasControlOrWhitespace = (value: string): boolean => {
-    for (const char of value) {
-        if ((char.codePointAt(0) ?? 0) <= 0x20) {
-            return true
-        }
-    }
+    for (const char of value) if ((char.codePointAt(0) ?? 0) <= 0x20) return true
+
     return false
 }
 

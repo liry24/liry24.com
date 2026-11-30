@@ -31,13 +31,10 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 function remember(response: { headers: { getSetCookie(): Array<string> } }) {
                     for (const value of response.headers.getSetCookie()) {
                         const pair = value.split(';')[0]
-                        if (!pair) {
-                            continue
-                        }
+                        if (!pair) continue
+
                         const sep = pair.indexOf('=')
-                        if (sep > 0) {
-                            cookies.set(pair.slice(0, sep), pair)
-                        }
+                        if (sep > 0) cookies.set(pair.slice(0, sep), pair)
                     }
                 }
 
@@ -54,9 +51,8 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 const login = await fetch(authorization, { redirect: 'manual' })
                 expect(login.status).toBe(302)
                 const location = login.headers.get('location')
-                if (!location) {
-                    throw new Error('Missing OIDC redirect location')
-                }
+                if (!location) throw new Error('Missing OIDC redirect location')
+
                 const callback = new URL(location)
                 expect(callback.pathname).toBe('/api/auth/callback/pocket-id')
                 const result = await app.server.fetch(callback.pathname + callback.search, {
@@ -78,7 +74,20 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 email_verified: true,
                 name: 'Stranger',
             })
-            expect((await signIn()).session).toBeNull()
+            const denied = await signIn()
+            expect(denied.session).toBeNull()
+            const failure = new URL(denied.result.headers.get('location') ?? '/', app.url)
+            expect(failure.pathname).toBe('/admin/works')
+            expect(failure.searchParams.get('pocket-id-error')).toBe('1')
+            const errorPage = await app.server.fetch(failure.pathname + failure.search, {
+                redirect: 'manual',
+                headers: { accept: 'text/html' },
+            })
+            expect(errorPage.status).toBe(403)
+            const retry = await app.server.fetch('/admin/works?view=list', { redirect: 'manual' })
+            expect(new URL(retry.headers.get('location') ?? '/', app.url).origin).toBe(
+                provider.issuer,
+            )
 
             provider.identity({
                 sub: 'owner-sub',
@@ -99,9 +108,8 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
             const callback = new URL(ownerSignIn.result.headers.get('location') ?? '/', app.url)
             expect(callback.pathname + callback.search).toBe('/admin/works?view=list')
             const ownerId = ownerSignIn.session?.user.id
-            if (!ownerId) {
-                throw new Error('Missing owner id')
-            }
+            if (!ownerId) throw new Error('Missing owner id')
+
             expect((await signIn()).session?.user.id).toBe(ownerId)
 
             expect(
@@ -146,6 +154,7 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
             ).toBeNull()
 
             for (const path of [
+                '/sign-in/local-admin',
                 '/passkey/generate-authenticate-options',
                 '/sign-in/username',
                 '/link-social',
@@ -178,6 +187,18 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                     )
                 ).status,
             ).toBe(302)
+            const signOut = await app.server.fetch('/api/auth/sign-out', {
+                method: 'POST',
+                headers: { origin: app.url.origin, cookie: ownerSignIn.cookie },
+            })
+            expect(signOut.status).toBe(200)
+            const revoked = await app.server.fetch(
+                '/api/auth/get-session?disableCookieCache=true',
+                {
+                    headers: { cookie: ownerSignIn.cookie },
+                },
+            )
+            expect(await revoked.json()).toBeNull()
         } finally {
             await app.close()
             await provider.close()

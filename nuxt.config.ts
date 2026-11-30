@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto'
+
 import { defineNuxtConfig } from 'nuxt/config'
 import { parseURL } from 'ufo'
 import viteHub from 'vite-hub/nuxt'
 
-import { serverEnv } from './env.ts'
+import { developmentServerEnv, serverEnv } from './env.ts'
 import { liriaIconCollection } from './layers/icons/liria.ts'
 
 const appEnv =
@@ -12,8 +14,10 @@ const baseURL =
     process.env.NUXT_PUBLIC_SITE_URL ||
     (isPreview ? 'https://dev-liry24-com.liry.workers.dev' : 'https://liry24.com')
 const imagesDomain = isPreview ? baseURL : 'https://images.liry24.com'
+const igdbClientId = process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p'
 const title = 'Liry24'
 const diagnostics = process.env.NUXT_DIAGNOSTICS === '1'
+let localAdmin = { origin: '', secret: '' }
 
 export default defineNuxtConfig({
     compatibilityDate: '2026-10-13',
@@ -24,75 +28,21 @@ export default defineNuxtConfig({
 
     a11y: { enabled: false },
 
-    css: ['~/assets/css/main.css'],
+    css: [
+        '~/assets/css/main.css',
+        '~/assets/css/cursor.css',
+        '~/assets/css/sentence.css',
+        '~/assets/css/squircle.css',
+    ],
 
     imports: { presets: [{ from: 'cn', imports: ['cn'] }] },
 
     modules: [
         '@nuxt/fonts',
         '@nuxt/ui',
+        '@liry24/ui/nuxt',
         '@comark/vue',
-        [
-            viteHub,
-            {
-                host: process.env.LIRY24_HOST === 'node' ? 'node' : 'cloudflare',
-                name: process.env.LIRY24_WORKER_NAME || 'liry24-com',
-                publicUrl: baseURL,
-                auth: true,
-                console: false,
-                env: { server: serverEnv },
-                database: {
-                    driver: 'cloudflare',
-                    binding: 'DB',
-                    databaseName: process.env.LIRY24_DATABASE_NAME || 'liry24-com',
-                    databaseId:
-                        process.env.LIRY24_DATABASE_ID || '227d818f-cd40-4fca-9710-b57273be94ca',
-                    previewDatabaseId:
-                        process.env.LIRY24_PREVIEW_DATABASE_ID ||
-                        '3c7c6179-12d0-4108-9eea-b3e20d394cef',
-                },
-                blob: {
-                    driver: 'cloudflare',
-                    binding: 'STORAGE',
-                    bucketName: process.env.LIRY24_STORAGE_BUCKET || 'liry24-com',
-                    serve: { access: 'public', route: '/media' },
-                },
-                schedule: {
-                    providerOutput: process.env.LIRY24_DISABLE_CRON === 'true' ? false : 'nitro',
-                },
-                observability: {
-                    service: 'liry24-com',
-                    browserErrors: false,
-                    evlog: {
-                        minLevel: 'info',
-                        exclude: [
-                            '/_nuxt/**',
-                            '/favicon.ico',
-                            '/robots.txt',
-                            '/sitemap.xml',
-                            '/media/**',
-                        ],
-                        sampling: {
-                            rates: {
-                                debug: 0,
-                                info: 1,
-                                warn: 100,
-                                error: 100,
-                            },
-                            keep: [
-                                { status: 500 },
-                                { duration: 2000 },
-                                { path: '/api/admin/**' },
-                                { path: '/_vitehub/agents/**' },
-                            ],
-                        },
-                    },
-                },
-                agent: {
-                    invocations: 'database',
-                },
-            },
-        ],
+        viteHub,
         '@nuxt/image',
         '@vueuse/nuxt',
         '@nuxt/a11y',
@@ -117,7 +67,57 @@ export default defineNuxtConfig({
         'motion-v/nuxt',
     ],
 
-    extends: ['~~/layers/cursor', '~~/layers/icons', '~~/layers/squircle', '~~/layers/sentence'],
+    vitehub: {
+        host: 'cloudflare',
+        name: 'liry24-com',
+        publicUrl: baseURL,
+        auth: true,
+        console: false,
+        env: { server: serverEnv },
+        database: {
+            driver: 'cloudflare',
+            binding: 'DB',
+            databaseName: 'liry24-com',
+            databaseId: '227d818f-cd40-4fca-9710-b57273be94ca',
+            previewDatabaseId: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
+        },
+        blob: {
+            driver: 'cloudflare',
+            binding: 'STORAGE',
+            bucketName: 'liry24-com',
+            serve: { access: 'public', route: '/media' },
+        },
+        schedule: {
+            providerOutput: process.env.LIRY24_DISABLE_CRON === 'true' ? false : 'nitro',
+        },
+        observability: {
+            service: 'liry24-com',
+            browserErrors: false,
+            evlog: {
+                minLevel: 'info',
+                exclude: ['/_nuxt/**', '/favicon.ico', '/robots.txt', '/sitemap.xml', '/media/**'],
+                sampling: {
+                    rates: {
+                        debug: 0,
+                        info: 1,
+                        warn: 100,
+                        error: 100,
+                    },
+                    keep: [
+                        { status: 500 },
+                        { duration: 2000 },
+                        { path: '/api/admin/**' },
+                        { path: '/_vitehub/agents/**' },
+                    ],
+                },
+            },
+        },
+        agent: {
+            invocations: 'database',
+        },
+    },
+
+    extends: ['~~/layers/icons'],
 
     components: [
         { path: '~/components/public' },
@@ -135,13 +135,10 @@ export default defineNuxtConfig({
     },
 
     build: {
-        transpile: ['@liry24/ui', '@vite-hub/ui'],
+        transpile: ['@vite-hub/ui'],
     },
 
     vite: {
-        ssr: {
-            noExternal: ['@liry24/ui', '@vite-hub/ui', /@liry24[/\\]ui/, /@vite-hub[/\\]ui/],
-        },
         optimizeDeps: {
             noDiscovery: true,
             include: [
@@ -164,6 +161,7 @@ export default defineNuxtConfig({
     },
 
     runtimeConfig: {
+        localAdmin: { origin: '', secret: '' },
         public: {
             siteUrl: baseURL,
             imagesDomain,
@@ -205,7 +203,10 @@ export default defineNuxtConfig({
                 },
                 vars: {
                     APP_ENV: appEnv || 'production',
-                    IGDB_CLIENT_ID: process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p',
+                    LIRY24_POST_PUBLISH_AI: isPreview
+                        ? 'false'
+                        : (process.env.LIRY24_POST_PUBLISH_AI ?? 'true'),
+                    IGDB_CLIENT_ID: igdbClientId,
                 },
                 routes: [
                     {
@@ -218,8 +219,8 @@ export default defineNuxtConfig({
                 previews: {
                     vars: {
                         APP_ENV: 'dev',
-                        IGDB_CLIENT_ID:
-                            process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p',
+                        LIRY24_POST_PUBLISH_AI: 'false',
+                        IGDB_CLIENT_ID: igdbClientId,
                         NUXT_PUBLIC_SITE_URL: 'https://dev-liry24-com.liry.workers.dev',
                         NUXT_PUBLIC_IMAGES_DOMAIN: 'https://dev-liry24-com.liry.workers.dev',
                     },
@@ -265,12 +266,40 @@ export default defineNuxtConfig({
         },
     },
 
+    liryUi: { css: false },
+
     fonts: {
         defaults: { weights: [100, 200, 300, 400, 500, 600, 700, 800, 900] },
         families: [
-            { name: 'Inter', provider: 'google', preload: true, global: true },
-            { name: 'Geist', weights: [200], provider: 'google', preload: false, global: true },
-            { name: 'Geist Mono', provider: 'google', preload: true, global: true },
+            {
+                name: 'Inter',
+                weights: [100, 200, 300, 400, 500, 600, 700, 800],
+                provider: 'google',
+                preload: true,
+                global: true,
+            },
+            {
+                name: 'Geist',
+                weights: [100, 200, 400, 700, 800],
+                provider: 'google',
+                preload: false,
+                global: true,
+            },
+            {
+                name: 'Geist Mono',
+                weights: [300, 400, 500, 700],
+                styles: ['normal'],
+                provider: 'google',
+                preload: true,
+                global: true,
+            },
+            {
+                name: 'Noto Sans JP',
+                weights: [400, 700],
+                provider: 'google',
+                preload: false,
+                global: false,
+            },
             {
                 name: 'Special Gothic Expanded One',
                 weights: [400],
@@ -309,21 +338,46 @@ export default defineNuxtConfig({
     },
 
     sitemap: {
-        exclude: ['/admin', '/admin/**', '/login'],
+        exclude: ['/admin', '/admin/**'],
         sources: ['/api/sitemap/posts'],
     },
 
     robots: {
-        disallow: ['/admin', '/api/admin', '/_vitehub', '/login'],
+        disallow: ['/admin', '/api/admin', '/_vitehub'],
     },
 
     $development: {
+        devServer: { host: '127.0.0.1' },
+        hooks: {
+            listen(server, listener: unknown) {
+                const address = server.address()
+                if (address && typeof address === 'object') {
+                    const host = address.address === '::1' ? '[::1]' : address.address
+                    if (host === '127.0.0.1' || host === '[::1]') {
+                        const https =
+                            listener && typeof listener === 'object' && 'https' in listener
+                                ? listener.https
+                                : false
+                        const protocol = https ? 'https' : 'http'
+                        localAdmin = {
+                            origin: new URL(`${protocol}://${host}:${address.port}`).origin,
+                            secret: randomBytes(32).toString('hex'),
+                        }
+                        return
+                    }
+                }
+                localAdmin = { origin: '', secret: '' }
+            },
+            'nitro:build:before'(nitro) {
+                nitro.options.runtimeConfig.localAdmin = localAdmin
+            },
+        },
         modules: diagnostics ? ['@nuxt/hints'] : [],
         a11y: { enabled: diagnostics },
         devtools: { timeline: { enabled: diagnostics } },
         vite: { warmupEntry: false },
         runtimeConfig: { public: { siteUrl: '' } },
-        vitehub: { logs: true },
+        vitehub: { env: { server: developmentServerEnv }, logs: true },
     },
 
     $production: {

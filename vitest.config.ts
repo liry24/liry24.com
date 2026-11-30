@@ -1,10 +1,11 @@
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 
 import { defineVitestProject } from '@nuxt/test-utils/config'
+import unimport from 'unimport/unplugin'
 import type { Alias } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-const root = fileURLToPath(new URL('.', import.meta.url))
+const root = `${import.meta.dirname}/`
 
 function isAliasEntry(value: unknown): value is Alias {
     return (
@@ -29,7 +30,7 @@ const nuxtProject = await defineVitestProject({
         environment: 'nuxt',
         environmentOptions: {
             nuxt: {
-                rootDir: fileURLToPath(new URL('./tests/fixtures/runtime', import.meta.url)),
+                rootDir: resolve(import.meta.dirname, 'tests/fixtures/runtime'),
                 domEnvironment: 'happy-dom',
                 overrides: {
                     hooks: {
@@ -37,14 +38,10 @@ const nuxtProject = await defineVitestProject({
                             viteConfig: { resolve?: { alias?: unknown } },
                             { isClient }: { isClient: boolean },
                         ) {
-                            if (!isClient || !Array.isArray(viteConfig.resolve?.alias)) {
-                                return
-                            }
-                            for (const entry of viteConfig.resolve.alias) {
-                                if (isAliasEntry(entry)) {
-                                    capturedNuxtAliases.push(entry)
-                                }
-                            }
+                            if (!isClient || !Array.isArray(viteConfig.resolve?.alias)) return
+
+                            for (const entry of viteConfig.resolve.alias)
+                                if (isAliasEntry(entry)) capturedNuxtAliases.push(entry)
                         },
                     },
                 },
@@ -54,18 +51,14 @@ const nuxtProject = await defineVitestProject({
 })
 
 function normalizeAliases(raw: unknown): Array<Alias> {
-    if (Array.isArray(raw)) {
-        return raw.filter(isAliasEntry)
-    }
-    if (typeof raw !== 'object' || raw === null) {
-        return []
-    }
+    if (Array.isArray(raw)) return raw.filter(isAliasEntry)
+
+    if (typeof raw !== 'object' || raw === null) return []
+
     const result: Array<Alias> = []
-    for (const [find, replacement] of Object.entries(raw)) {
-        if (typeof replacement === 'string') {
-            result.push({ find, replacement })
-        }
-    }
+    for (const [find, replacement] of Object.entries(raw))
+        if (typeof replacement === 'string') result.push({ find, replacement })
+
     return result
 }
 
@@ -73,19 +66,15 @@ const existingAliases = normalizeAliases(nuxtProject.resolve?.alias)
 
 function stripNonCloneableNuxtOverrides(project: { test?: { environmentOptions?: unknown } }) {
     const envOptions = project.test?.environmentOptions
-    if (typeof envOptions !== 'object' || envOptions === null || !('nuxt' in envOptions)) {
-        return
-    }
+    if (typeof envOptions !== 'object' || envOptions === null || !('nuxt' in envOptions)) return
+
     const nuxtOptions = envOptions.nuxt
-    if (typeof nuxtOptions !== 'object' || nuxtOptions === null) {
-        return
-    }
+    if (typeof nuxtOptions !== 'object' || nuxtOptions === null) return
+
     const cleanNuxt = Object.fromEntries(
         Object.entries(nuxtOptions).filter(([key]) => key !== 'overrides'),
     )
-    if (project.test) {
-        project.test.environmentOptions = { ...envOptions, nuxt: cleanNuxt }
-    }
+    if (project.test) project.test.environmentOptions = { ...envOptions, nuxt: cleanNuxt }
 }
 
 stripNonCloneableNuxtOverrides(nuxtProject)
@@ -100,7 +89,23 @@ export default defineConfig({
     test: {
         projects: [
             {
-                resolve: { dedupe: ['vue'], alias: { '~~': root } },
+                // Node tests that load a server module need Nitro's import transform.
+                plugins: [
+                    unimport.vite({
+                        include: /\/(?:server|app\/utils)\/.*\.ts$/,
+                        dirs: [`${root}server/utils`, `${root}shared/utils`],
+                        presets: [
+                            {
+                                from: 'nuxt/server',
+                                imports: ['createError', 'defineEventHandler', 'readBody'],
+                            },
+                            { from: 'vite-hub/auth/server', imports: ['useAuth'] },
+                            { from: 'vite-hub/database', imports: ['useDatabase'] },
+                            { from: 'vite-hub/env', imports: ['useServerEnv'] },
+                        ],
+                    }),
+                ],
+                resolve: { dedupe: ['vue'], alias: { '~~': root, '#server': `${root}server` } },
                 test: {
                     name: 'node',
                     include: ['tests/**/*.test.ts'],

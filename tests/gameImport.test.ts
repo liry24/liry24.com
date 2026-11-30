@@ -2,7 +2,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite'
 import { expect, test, vi } from 'vitest'
 
 import importGame from '../server/api/admin/games/index.post'
-import database from '../server/databases/default'
+import database from '../server/databases/default/index'
 import { openTestDatabase } from './helpers/database'
 
 const { queryIgdb, useDatabase } = vi.hoisted(() => ({
@@ -46,9 +46,8 @@ test('IGDB import writes a live game immediately and concurrent imports share it
             name: 'Valorant',
             cover: null,
         }
-        for (const response of responses) {
-            expect(response).toEqual(expected)
-        }
+        for (const response of responses) expect(response).toEqual(expected)
+
         expect(await db.select().from(database.schema.gameCatalog)).toEqual([
             {
                 id: expected.id,

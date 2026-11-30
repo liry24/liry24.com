@@ -1,11 +1,7 @@
 <script setup lang="ts">
-useSeoMeta({ title: 'Posts', description: 'Blog posts by Liry24.' })
-defineOgImage('Home.takumi', { title: 'Liry24', subpath: 'posts' }, [
-    { key: 'og' },
-    { key: 'whatsapp', width: 800, height: 800 },
-])
 const route = useRoute()
 const page = ref(1)
+
 const { data, error } = await useFetch<PostCardsPage>('/api/posts/cards', {
     query: computed(() => ({
         game: typeof route.query.game === 'string' ? route.query.game : undefined,
@@ -13,41 +9,53 @@ const { data, error } = await useFetch<PostCardsPage>('/api/posts/cards', {
         offset: (page.value - 1) * 20,
     })),
 })
-if (error.value) {
-    throw error.value
-}
+if (error.value) throw error.value
+
+provide(
+    postGameMentionsKey,
+    computed(() => data.value?.games ?? {}),
+)
+
 const filtered = computed(() => data.value?.items ?? [])
+
 watch(
     () => route.query.game,
     () => {
         page.value = 1
     },
 )
+
+useSeoMeta({ title: 'Posts', description: 'Blog posts by Liry24.' })
+defineOgImage('Home.takumi', { title: 'Liry24', subpath: 'posts' }, { width: 1200, height: 630 })
 </script>
 
 <template>
     <div v-if="route.query.game" class="mb-4 flex items-center gap-2">
-        <GameMention :slug="String(route.query.game)" /><UButton
+        <GameMention :key="String(route.query.game)" :slug="String(route.query.game)" /><UButton
             to="/posts"
             label="All posts"
             variant="ghost"
         />
     </div>
-    <p v-if="!filtered?.length" class="text-muted py-8 text-center">No posts found.</p>
-    <UPage
-        v-if="filtered?.length"
-        :ui="{ center: 'sm:mx-4 grid grid-cols-1 gap-6 lg:grid-cols-2' }"
-    >
+    <p v-if="!filtered.length" class="text-muted py-8 text-center">No posts found.</p>
+    <UPage v-else :ui="{ center: 'sm:mx-4 grid grid-cols-1 gap-6 lg:grid-cols-2' }">
+        <span id="post-link-purpose" hidden>(article)</span>
         <article
-            v-for="(post, index) in filtered"
-            :key="String(post.slug)"
-            :style="{ 'animation-delay': `${100 + index * 100}ms` }"
-            class="fade-in hover:bg-muted flex flex-col justify-between gap-2 rounded-xl p-5 transition-colors"
+            v-for="post in filtered"
+            :key="post.slug"
+            class="post-card hover:bg-muted pointer-events-none relative isolate flex flex-col justify-between gap-2 rounded-xl p-5 transition-colors motion-reduce:transition-none"
         >
-            <h2
-                class="before:text-dimmed text-2xl font-bold before:font-mono before:-tracking-widest before:content-['//_']"
-            >
-                <PostTitle :title="post.title" :to="`/posts/${post.slug}`" />
+            <NuxtLink
+                :to="`/posts/${post.slug}`"
+                :aria-labelledby="`post-title-${post.slug} post-link-purpose`"
+                class="absolute inset-0 -z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
+            />
+            <h2 class="text-2xl font-bold">
+                <span
+                    aria-hidden="true"
+                    class="before:text-dimmed before:font-mono before:-tracking-widest before:content-['//_']"
+                />
+                <span :id="`post-title-${post.slug}`"><PostTitle :title="post.title" /></span>
             </h2>
 
             <MarkdownDocument
@@ -65,7 +73,7 @@ watch(
                     class="text-muted font-mono text-sm"
                 />
                 <UBadge
-                    v-for="(tag, tagIndex) in post.tags.filter((tag) => tag !== null)"
+                    v-for="(tag, tagIndex) in post.tags"
                     :key="`tag-${tagIndex}`"
                     :label="tag"
                     icon="mingcute:hashtag-line"
@@ -83,3 +91,9 @@ watch(
         class="mt-6"
     />
 </template>
+
+<style scoped>
+.post-card :deep(:is(a[href], button, input, summary)) {
+    pointer-events: auto;
+}
+</style>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { UiSlashEditor } from '@liry24/ui'
 import type {
     TokenCodec,
     TokenInsert,
@@ -7,6 +6,11 @@ import type {
     TriggerItemsLoader,
     TriggerMenuSelectDetails,
 } from '@liry24/ui'
+import {
+    applyMarkdownSlashCommand,
+    createMarkdownSlashCommands,
+    markdownDirectTriggers,
+} from '@liry24/ui/markdown'
 
 const props = defineProps<{
     games: ReadonlyMap<string, GameSearchResult>
@@ -19,7 +23,6 @@ const props = defineProps<{
 const model = defineModel<string>({ required: true })
 const emit = defineEmits<{
     game: [game: GameSearchResult]
-    pending: [delta: number]
 }>()
 
 const codec: TokenCodec = {
@@ -28,17 +31,17 @@ const codec: TokenCodec = {
 }
 
 const searchWarning = ref('')
-const importWarning = ref('')
+const searchSource = ref<GameSearchSource>()
 const candidates = new Map<string, GameSearchResult>()
-const imports = new Map<number, AbortController>()
-onScopeDispose(() => {
-    for (const controller of imports.values()) {
-        controller.abort()
-    }
-})
+
+const tokenImageSrc = (slug: string) => {
+    const game = props.games.get(slug)
+    return mediaUrl(game?.icon) || game?.cover || undefined
+}
 
 const findGames: TriggerItemsLoader = async (query, { signal }) => {
     searchWarning.value = ''
+    searchSource.value = undefined
     try {
         const result = await $fetch('/api/admin/games', {
             query: { q: query.trim().slice(0, 100) },
@@ -46,6 +49,7 @@ const findGames: TriggerItemsLoader = async (query, { signal }) => {
         })
         signal.throwIfAborted()
         searchWarning.value = result.warning
+        searchSource.value = result.source
         candidates.clear()
         const items = result.games.map((game) => {
             const value = `game:${game.igdbId}`
@@ -54,9 +58,8 @@ const findGames: TriggerItemsLoader = async (query, { signal }) => {
         })
         return items.slice(0, 12)
     } catch (error) {
-        if (signal.aborted) {
-            throw error
-        }
+        if (signal.aborted) throw error
+
         searchWarning.value = 'Game search is unavailable.'
         return []
     }
@@ -75,40 +78,7 @@ const gameCommand = {
         },
     ],
 }
-const headingLevels = ['1', '2', '3', '4', '5', '6']
-const markdownCommands = [
-    {
-        value: 'heading',
-        label: 'heading',
-        arguments: [
-            {
-                name: 'level',
-                hint: '<1–6>',
-                required: true,
-                items: headingLevels,
-                allowCustomValue: false,
-            },
-        ],
-    },
-    { value: 'code', label: 'code', arguments: [{ name: 'lang', hint: '[language]' }] },
-    { value: 'quote', label: 'quote' },
-    { value: 'list', label: 'list' },
-    { value: 'ordered', label: 'ordered' },
-    { value: 'task', label: 'task' },
-    {
-        value: 'link',
-        label: 'link',
-        arguments: [
-            { name: 'url', hint: '<URL>', required: true },
-            { name: 'label', hint: '[label]' },
-        ],
-    },
-    { value: 'divider', label: 'divider' },
-    { value: 'more', label: 'more' },
-]
-
-const directArguments = (query: string) =>
-    query.trim() ? [{ value: query.trim(), label: query.trim() }] : []
+const markdownCommands = createMarkdownSlashCommands({ includeMore: true })
 
 const triggers = computed<Array<TriggerDefinition>>(() => [
     {
@@ -120,19 +90,7 @@ const triggers = computed<Array<TriggerDefinition>>(() => [
         pattern: /[^\s]/u,
         insert: (item) => gameToken(item.value),
     },
-    ...(props.multiline
-        ? [
-              { char: '/heading ', items: headingLevels },
-              { char: '/code ', items: directArguments },
-              {
-                  char: '/link ',
-                  items: directArguments,
-                  spaces: true,
-                  maxLength: 2048,
-                  pattern: /[^\s]/u,
-              },
-          ]
-        : []),
+    ...(props.multiline ? markdownDirectTriggers : []),
     {
         char: '/',
         type: 'game',
@@ -141,101 +99,31 @@ const triggers = computed<Array<TriggerDefinition>>(() => [
     },
 ])
 
-function gameToken(key: string): TokenInsert {
+const gameToken = (key: string): TokenInsert => {
     const game = candidates.get(key)
     return { type: 'game', value: game?.slug ?? '', label: game?.name ?? '' }
 }
 
-async function importGame(game: GameSearchResult): Promise<Partial<TokenInsert>> {
-    const controller = new AbortController()
-    imports.set(game.igdbId, controller)
-    emit('pending', 1)
-    importWarning.value = ''
-    try {
-        const saved = await $fetch('/api/admin/games', {
-            method: 'POST',
-            body: { igdbId: game.igdbId },
-            signal: controller.signal,
-        })
-        emit('game', saved)
-        return { value: saved.slug, label: saved.name }
-    } catch (error) {
-        if (!controller.signal.aborted) {
-            importWarning.value = 'Could not import the game. Use /game to try again.'
-        }
-        throw error
-    } finally {
-        imports.delete(game.igdbId)
-        emit('pending', -1)
-    }
+const menuMessage = (trigger: string | null, argument: string | null) => {
+    if (trigger !== '/game ' && argument !== 'game') return ''
+    if (searchWarning.value) return searchWarning.value
+    return searchSource.value === 'emulator' ? 'Local IGDB emulator active.' : ''
 }
 
-function menuMessage(trigger: string | null, argument: string | null) {
-    return trigger === '/game ' || argument === 'game' ? searchWarning.value : ''
-}
-
-function select(value: string, details: TriggerMenuSelectDetails, precedingLine: string) {
-    importWarning.value = ''
+const select = (value: string, details: TriggerMenuSelectDetails, precedingLine: string) => {
     const gameKey = details.arguments.game ?? (details.trigger === '/game ' ? value : '')
     if (gameKey) {
         const game = candidates.get(gameKey)
-        if (!game || imports.has(game.igdbId)) {
+        if (!game) {
             details.preventDefault()
             return
         }
-        if (game.id) {
-            emit('game', game)
-            details.insert(gameToken(gameKey))
-            return
-        }
-        return importGame(game)
+        emit('game', game)
+        details.insert(gameToken(gameKey))
+        return
     }
 
-    const command = details.trigger === '/' ? value : details.trigger.slice(1).trim()
-    const direct = details.trigger === '/' ? '' : value
-    const blockStart = precedingLine.trim() ? '\n\n' : ''
-    switch (command) {
-        case 'heading':
-            details.insert(`${blockStart}${'#'.repeat(Number(details.arguments.level ?? direct))} `)
-            break
-        case 'code': {
-            const language = (details.arguments.lang ?? direct).replaceAll(/[^\w+.-]/g, '')
-            details.insert(`${blockStart}\`\`\`${language}\n\n\`\`\`\n`)
-            break
-        }
-        case 'quote':
-            details.insert(blockStart + '> ')
-            break
-        case 'list':
-            details.insert(blockStart + '- ')
-            break
-        case 'ordered':
-            details.insert(blockStart + '1. ')
-            break
-        case 'task':
-            details.insert(blockStart + '- [ ] ')
-            break
-        case 'link': {
-            const [url = '', ...label] = direct.split(/\s+/)
-            const href = (details.arguments.url ?? url).replaceAll(/[\s<>]/g, (char) =>
-                encodeURIComponent(char),
-            )
-            const text = (details.arguments.label ?? (label.join(' ') || href)).replaceAll(
-                /[\\[\]]/g,
-                String.raw`\$&`,
-            )
-            details.insert(`[${text}](<${href}>)`)
-            break
-        }
-        case 'divider':
-            details.insert(`${blockStart || '\n'}---\n\n`)
-            break
-        case 'more':
-            details.insert(`${blockStart}<!-- more -->\n\n`)
-            break
-        default:
-            details.preventDefault()
-    }
+    if (!applyMarkdownSlashCommand(value, details, precedingLine)) details.preventDefault()
 }
 </script>
 
@@ -254,14 +142,13 @@ function select(value: string, details: TriggerMenuSelectDetails, precedingLine:
         >
             <template #token="{ token }">
                 <img
-                    v-if="games.get(token.value)?.cover"
-                    :src="games.get(token.value)?.cover || undefined"
+                    v-if="tokenImageSrc(token.value)"
+                    :src="tokenImageSrc(token.value)"
                     alt=""
                     class="size-4 shrink-0 rounded-sm object-cover"
                 />
                 {{ games.get(token.value)?.name ?? token.label }}
             </template>
         </UiSlashEditor>
-        <p v-if="importWarning" role="alert" class="ui-error">{{ importWarning }}</p>
     </div>
 </template>

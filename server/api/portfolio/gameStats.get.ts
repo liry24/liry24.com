@@ -5,13 +5,16 @@ export default defineEventHandler(async (): Promise<GameStatsPage> => {
     items.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
 
     const referencedIds = new Set(items.map((item) => item.data.game))
-    const games = referencedIds.size ? await gameCatalog().list() : []
+    const games = await gameCatalog().byIds([...referencedIds])
     const gameDisplays = games
-        .filter((game) => referencedIds.has(game.id))
         .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
-        .map(({ id, data: { slug, name, primaryMetric, metrics } }) => ({
+        .map(({ id, data: { slug, name, cover, icon, primaryMetric, metrics } }) => ({
             id,
-            data: { slug, name, primaryMetric, metrics },
+            data: { slug, name, cover, icon, primaryMetric, metrics },
         }))
-    return { items, total: items.length, games: gameDisplays }
+    return {
+        items: items.map(({ id, data }) => ({ id, data })),
+        total: items.length,
+        games: gameDisplays,
+    }
 })

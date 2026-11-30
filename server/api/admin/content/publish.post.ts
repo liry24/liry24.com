@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 import content from '#server/content'
-import { contentCollectionNames } from '#shared/schemas/content'
 
 const collectionSchema = z.enum(contentCollectionNames)
 
@@ -40,15 +39,15 @@ function rethrowContentError(error: unknown): never {
             ? error.message
             : 'Content action failed.'
 
-    if (code === 'WORKSPACE_CONFLICT') {
+    if (code === 'WORKSPACE_CONFLICT')
         throw createError({ status: 409, statusText: message, message, cause: error })
-    }
-    if (code === 'CONTENT_NOT_FOUND') {
+
+    if (code === 'CONTENT_NOT_FOUND')
         throw createError({ status: 404, statusText: message, message, cause: error })
-    }
-    if (code === 'CONTENT_INVALID' || code === 'CONTENT_R0011') {
+
+    if (code === 'CONTENT_INVALID' || code === 'CONTENT_R0011')
         throw createError({ status: 400, statusText: message, message, cause: error })
-    }
+
     throw createError({ status: 500, statusText: message, message, cause: error })
 }
 
@@ -61,16 +60,17 @@ async function validatePostGameReferences(id: string, digest: string) {
         })
     }
 
-    if (!post.data.gameMentions?.length) {
-        return
-    }
-    const gameIds = new Set((await gameCatalog().list()).map((game) => game.id))
+    if (!post.data.gameMentions?.length) return post
+
+    const gameIds = await gameCatalog().existingIds(post.data.gameMentions)
     if (post.data.gameMentions.some((gameId) => !gameIds.has(gameId))) {
         throw createError({
             status: 400,
-            statusText: 'Import every mentioned game before publishing.',
+            statusText:
+                'Save the post again so every mentioned game is registered before publishing.',
         })
     }
+    return post
 }
 
 export default defineEventHandler(async (event) => {
@@ -93,19 +93,22 @@ export default defineEventHandler(async (event) => {
             return { ok: true }
         }
 
+        if (input.action === 'schedule' && Date.parse(input.at) <= Date.now())
+            throw createError({ status: 400, statusText: 'Choose a future publication time.' })
+
         let digest = input.digest
         if (digest === undefined) {
             const status = await content.collection(input.collection).status(input.id)
-            if (!status) {
-                throw createError({ status: 404, statusText: 'Document not found' })
-            }
+            if (!status) throw createError({ status: 404, statusText: 'Document not found' })
+
             digest = status.draft
         }
 
-        const expect = [{ collection: input.collection, id: input.id, digest }]
         if (input.collection === 'posts' && digest) {
-            await validatePostGameReferences(input.id, digest)
+            const post = await validatePostGameReferences(input.id, digest)
+            if (!post.issues?.length) digest = await preparePostSlug(post)
         }
+        const expect = [{ collection: input.collection, id: input.id, digest }]
 
         if (input.action === 'publish') {
             const result = await content.publish({
@@ -124,9 +127,8 @@ export default defineEventHandler(async (event) => {
         })
         return { ok: true, schedule }
     } catch (error) {
-        if (error && typeof error === 'object' && 'statusCode' in error) {
-            throw error
-        }
+        if (error && typeof error === 'object' && 'statusCode' in error) throw error
+
         rethrowContentError(error)
     }
 })

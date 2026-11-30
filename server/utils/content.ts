@@ -1,46 +1,22 @@
-import type {
-    ContentDocumentStatus,
-    ContentRef,
-    ContentSchedule,
-    ContentWriteOptions,
-} from '@vite-hub/content'
+import type { ContentDocumentStatus, ContentRef, ContentSchedule } from '@vite-hub/content'
 
-import type {
-    ArtData,
-    CareerData,
-    ContentCollectionName,
-    GameStatsRecordData,
-    PostData,
-    SkillData,
-    SocialData,
-    WorkData,
-} from '../../shared/schemas/content.js'
-import content from '../content.js'
+import content from '#server/content'
 
-export type CollectionDocumentData =
-    | PostData
-    | WorkData
-    | ArtData
-    | CareerData
-    | SkillData
-    | GameStatsRecordData
-    | SocialData
-
-export interface CollectionDocumentItem<TData = CollectionDocumentData> {
+interface CollectionDocumentItem<TData = CollectionDocumentData> {
     id: string
     url?: string | null
+    updatedAt?: string | null
     data: TData
 }
 
-export interface AdminContentSummary {
+interface AdminContentSummary {
     id: string
-    title: string
     data: CollectionDocumentData
     status: ContentDocumentStatus | null
     schedule: ContentSchedule | null
 }
 
-export interface AdminContentDocument {
+interface AdminContentDocument {
     id: string
     data: CollectionDocumentData
     body: string
@@ -50,40 +26,36 @@ export interface AdminContentDocument {
 
 interface ListableCollection<TData> {
     list: (options?: { ref?: ContentRef; limit?: number; cursor?: string }) => Promise<{
-        items: Array<{ id: string; url?: string | null; data: TData }>
+        items: Array<CollectionDocumentItem<TData>>
         nextCursor: string | null
     }>
+}
+
+export function parseCollectionName(raw: string | undefined): ContentCollectionName {
+    const matched = contentCollectionNames.find((name) => name === raw)
+    if (!matched) throw createError({ status: 404, statusText: 'Collection not found' })
+
+    return matched
+}
+
+export function readDecodedRouterParam(
+    event: Parameters<typeof getRouterParam>[0],
+    name: string,
+    notFoundText: string,
+): string {
+    const raw = getRouterParam(event, name)
+    if (!raw) throw createError({ status: 404, statusText: notFoundText })
+
+    try {
+        return decodeURIComponent(raw)
+    } catch {
+        throw createError({ status: 404, statusText: notFoundText })
+    }
 }
 
 export function appendOrder(items: Array<{ data: { order?: number } }>) {
     const last = items.reduce((current, { data }) => Math.max(current, data.order ?? 0), -1)
     return last < Number.MAX_SAFE_INTEGER ? Math.floor(last) + 1 : last
-}
-
-export async function saveOrderedDraft<TData extends { order?: number }>(
-    collection: ListableCollection<{ order?: number }> & {
-        get: (
-            id: string,
-            options: { ref: 'draft' },
-        ) => Promise<{ data: { order?: number }; digest: string } | null>
-        save: (
-            id: string,
-            input: { data: TData & { order: number } },
-            options?: ContentWriteOptions,
-        ) => Promise<{ digest: string }>
-    },
-    id: string,
-    data: TData,
-) {
-    if (data.order !== undefined) {
-        await collection.save(id, { data: { ...data, order: data.order } })
-        return
-    }
-    const previous = await collection.get(id, { ref: 'draft' })
-    const order = previous
-        ? (previous.data.order ?? 0)
-        : appendOrder(await listAllCollectionItems(collection, 'draft'))
-    await collection.save(id, { data: { ...data, order } }, { ifDigest: previous?.digest ?? null })
 }
 
 export async function listAllCollectionItems<TData>(
@@ -96,17 +68,16 @@ export async function listAllCollectionItems<TData>(
         const page = cursor
             ? await collection.list({ ref, limit: 1000, cursor })
             : await collection.list({ ref, limit: 1000 })
-        for (const item of page.items) {
-            items.push({ id: item.id, url: item.url, data: item.data })
-        }
-        if (!page.nextCursor || page.items.length === 0) {
-            return items
-        }
+        for (const { id, url, updatedAt, data } of page.items)
+            items.push({ id, url, updatedAt, data })
+
+        if (!page.nextCursor || page.items.length === 0) return items
+
         cursor = page.nextCursor
     }
 }
 
-async function listCollectionByName(
+export async function listCollectionByName(
     name: ContentCollectionName,
     ref: ContentRef,
 ): Promise<Array<CollectionDocumentItem>> {
@@ -140,38 +111,29 @@ export async function listAdminCollection(name: ContentCollectionName): Promise<
     schedules: Array<ContentSchedule>
 }> {
     const col = content.collection(name)
-    const docs = await listCollectionByName(name, 'draft')
+    const [docs, statuses, activeSchedules] = await Promise.all([
+        listCollectionByName(name, 'draft'),
+        col.status(),
+        content.schedules({ collection: name }),
+    ])
 
-    const activeSchedules = await content.schedules({ collection: name })
+    const statusByDocId = new Map(statuses.map((entry) => [entry.id, entry]))
     const scheduleByDocId = new Map<string, ContentSchedule>()
     for (const entry of activeSchedules) {
         for (const item of entry.expect) {
-            if (item.collection === name && !scheduleByDocId.has(item.id)) {
+            if (item.collection === name && !scheduleByDocId.has(item.id))
                 scheduleByDocId.set(item.id, entry)
-            }
         }
     }
 
-    const items = await Promise.all(
-        docs.map(async (doc) => {
-            const status = await col.status(doc.id)
-            const title =
-                'title' in doc.data && typeof doc.data.title === 'string' ? doc.data.title : doc.id
-            return {
-                id: doc.id,
-                title: title || doc.id,
-                data: doc.data,
-                status,
-                schedule: scheduleByDocId.get(doc.id) ?? null,
-            }
-        }),
-    )
+    const items: Array<AdminContentSummary> = docs.map((doc) => ({
+        id: doc.id,
+        data: doc.data,
+        status: statusByDocId.get(doc.id) ?? null,
+        schedule: scheduleByDocId.get(doc.id) ?? null,
+    }))
 
-    items.sort((a, b) => {
-        const orderA = 'order' in a.data ? Number(a.data.order ?? 0) : 0
-        const orderB = 'order' in b.data ? Number(b.data.order ?? 0) : 0
-        return orderA - orderB || a.id.localeCompare(b.id)
-    })
+    items.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
 
     return { items, schedules: activeSchedules }
 }
@@ -182,9 +144,8 @@ export async function getAdminDocument(
 ): Promise<AdminContentDocument | null> {
     const col = content.collection(name)
     const doc = await col.get(id, { ref: 'draft' })
-    if (!doc) {
-        return null
-    }
+    if (!doc) return null
+
     const [status, schedules] = await Promise.all([
         col.status(id),
         content.schedules({ collection: name, id }),
@@ -192,7 +153,7 @@ export async function getAdminDocument(
     return {
         id: doc.id,
         data: doc.data,
-        body: typeof doc.body === 'string' ? doc.body : '',
+        body: doc.body,
         status,
         schedules,
     }

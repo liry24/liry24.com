@@ -8,49 +8,58 @@ const { isSupported: isShareSupported, share } = useShare(() => ({
 const { isSupported: isCopySupported, copy, copied } = useClipboard()
 
 const slugParam = computed(() => String(route.params.slug ?? ''))
-const { data: entry, error } = await useFetch<PostItem>(
+const { data: post, error } = await useFetch<PostDetailResponse>(
     () => `/api/posts/${encodeURIComponent(slugParam.value)}`,
 )
-if (error.value) {
-    throw error.value
-}
+if (error.value) throw error.value
+
+provide(
+    postGameMentionsKey,
+    computed(() => post.value?.games ?? {}),
+)
 
 const data = computed(() =>
-    entry.value
+    post.value
         ? {
-              ...entry.value.data,
-              date: entry.value.data.authoredAt ?? entry.value.publishedAt ?? entry.value.updatedAt,
-              body: entry.value.body,
+              ...post.value.data,
+              date: post.value.data.authoredAt ?? post.value.publishedAt ?? post.value.updatedAt,
           }
         : null,
 )
 
-if (!data.value) {
-    throw createError({ status: 404, statusText: 'Post not found' })
-}
+if (!data.value) throw createError({ status: 404, statusText: 'Post not found' })
+defineOgImage(
+    'Post.takumi',
+    {
+        title: data.value.plainTitle || data.value.title || 'Post',
+        description: post.value?.description,
+        date: data.value.date?.slice(0, 10),
+        tags: data.value.tags.filter((tag): tag is string => Boolean(tag)).slice(0, 3),
+        cover: mediaUrl(data.value.cover),
+    },
+    { width: 1200, height: 630 },
+)
 
-if (entry.value?.url && entry.value.url !== route.path) {
-    await navigateTo(entry.value.url, { redirectCode: 301 })
-}
+if (post.value?.url && post.value.url !== route.path)
+    await navigateTo(post.value.url, { redirectCode: 301 })
 
 const siteOrigin = String(useRuntimeConfig().public.siteUrl || useRequestURL().origin).replace(
     /\/+$/,
     '',
 )
 const canonicalUrl = computed(() =>
-    entry.value?.url ? `${siteOrigin}${entry.value.url}` : undefined,
+    post.value?.url ? `${siteOrigin}${post.value.url}` : undefined,
 )
 
 useSeoMeta({
     title: () => data.value?.plainTitle || data.value?.title || 'Post',
-    description: () => data.value?.summary || undefined,
+    description: () => post.value?.description,
     ogTitle: () => data.value?.plainTitle || data.value?.title || 'Post',
-    ogDescription: () => data.value?.summary || undefined,
+    ogDescription: () => post.value?.description,
     ogType: 'article',
     ogUrl: () => canonicalUrl.value,
-    ogImage: () => mediaUrl(data.value?.cover),
     articlePublishedTime: () => data.value?.date ?? undefined,
-    articleModifiedTime: () => entry.value?.updatedAt ?? undefined,
+    articleModifiedTime: () => post.value?.updatedAt ?? undefined,
 })
 
 useHead({
@@ -59,10 +68,10 @@ useHead({
 </script>
 
 <template>
-    <UPage v-if="data" :ui="{ center: 'flex flex-col gap-6 items-center' }">
+    <UPage v-if="post && data" :ui="{ center: 'flex flex-col gap-6 items-center' }">
         <UContainer class="flex max-w-4xl flex-col items-center gap-6">
-            <h1 class="text-heading text-center">
-                <PostTitle :title="data.title" />
+            <h1 class="text-heading text-center leading-9.5">
+                <PostTitle :title="data.title" class="" />
             </h1>
 
             <div class="flex items-center gap-3">
@@ -126,11 +135,7 @@ useHead({
             <div class="flex w-full max-w-[65ch] flex-col gap-6">
                 <USeparator decorative class="my-4" />
 
-                <Markdown
-                    :value="data.body"
-                    :plugins="[postMarkdownSecurity]"
-                    class="px-1 *:first:mt-0 *:last:mb-0"
-                />
+                <MarkdownDocument :value="post.document" class="px-1 *:first:mt-0 *:last:mb-0" />
             </div>
         </UContainer>
     </UPage>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PromptInputSubmit } from '@vite-hub/ui'
 
-useHead({ title: 'Assistant' })
+import 'vite-hub/ui/styles.css'
 
 const input = ref('')
 const agent = useAgent('assistant')
@@ -11,25 +11,17 @@ const busy = computed(() => status.value === 'submitted' || status.value === 'st
 
 const handleSubmit = async (payload: PromptInputSubmit) => {
     const text = payload.text.trim()
-    if (!text && payload.files.length === 0) {
-        return
-    }
+    if (!text && payload.files.length === 0) return
+
     clearError()
     input.value = ''
     if (text) {
-        if (payload.files.length > 0) {
-            await sendMessage({
-                text,
-                files: [...payload.files],
-            })
-        } else {
-            await sendMessage({ text })
-        }
+        if (payload.files.length > 0) await sendMessage({ text, files: [...payload.files] })
+        else await sendMessage({ text })
+
         return
     }
-    await sendMessage({
-        files: [...payload.files],
-    })
+    await sendMessage({ files: [...payload.files] })
 }
 
 const resetConversation = async () => {
@@ -38,6 +30,8 @@ const resetConversation = async () => {
     messages.value = []
     input.value = ''
 }
+
+useHead({ title: 'Assistant' })
 </script>
 
 <template>
@@ -51,7 +45,6 @@ const resetConversation = async () => {
         <template #header>
             <UDashboardNavbar title="Editorial Assistant" icon="mingcute:sparkles-2-fill">
                 <template #right>
-                    <UBadge label="gemini-4-hydrogen" variant="subtle" color="neutral" />
                     <UButton
                         label="Clear chat"
                         icon="mingcute:delete-2-line"
@@ -72,7 +65,6 @@ const resetConversation = async () => {
                 :title="error.message || 'Assistant request failed.'"
                 color="error"
                 variant="subtle"
-                :ui="{ title: 'text-red-700 dark:text-red-400' }"
                 close
                 @update:open="clearError"
             />
@@ -82,10 +74,13 @@ const resetConversation = async () => {
                     v-if="messages.length === 0"
                     class="mx-auto flex min-h-full w-full max-w-sm flex-col items-center justify-center gap-3 py-8 text-center"
                 >
-                    <AdminHairlineRiffle label="Editorial assistant ready" class="max-w-xs" />
+                    <AdminHairlineFigure
+                        kind="riffle"
+                        label="Editorial assistant ready"
+                        class="max-w-xs"
+                    />
                     <p class="text-muted text-sm">
-                        Ask Gemini 4 Hydrogen to inspect collections, draft posts, or prepare
-                        updates.
+                        Ask agent to inspect collections, draft posts, or prepare updates.
                     </p>
                 </div>
                 <Chat v-else :messages="messages" :status="status" />

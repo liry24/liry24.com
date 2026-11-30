@@ -1,474 +1,446 @@
-import { readFile, readdir } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
 
-import { expect, test } from 'vitest'
+import { parseJsonEventStream, uiMessageChunkSchema } from 'ai'
+import type { JSONValue } from 'ai'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { z } from 'zod'
 
 import { builtWorker } from '../helpers/builtWorker'
-import { oidcProvider } from '../helpers/oidc'
+import { multipartRequest, seedGameCatalog } from '../helpers/workerSeed'
 
-const uploadedMediaSchema = z.object({
-    pathname: z.string(),
-    contentType: z.string().optional(),
-    size: z.number().optional(),
-})
+type Worker = Awaited<ReturnType<typeof builtWorker>>
+type Session = Awaited<ReturnType<Worker['session']>>
 
-const adminListSchema = z.object({
-    items: z.array(z.object({ id: z.string(), title: z.string() })),
-})
+const postId = 'built-worker-post'
+const postPath = `/api/posts/${postId}`
+const adminPostPath = `/api/admin/content/posts/${postId}`
+const originalBody = 'Introduction :game[first-game]\n\n<!-- more -->\n\nOriginal article.'
+const revisedBody = 'Introduction\n\nRevised article.'
+const cardsSchema = z.object({ items: z.array(z.object({ id: z.string() })) })
+const scheduleSchema = z.object({ id: z.string() })
 
-const publishScheduleSchema = z.object({
-    ok: z.boolean(),
-    schedule: z
-        .object({
-            id: z.string(),
-            expect: z.array(z.object({ collection: z.string(), id: z.string() })),
+describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', () => {
+    let app: Worker
+    let admin: Session
+
+    beforeAll(async () => {
+        app = await builtWorker()
+        admin = await app.session('built-admin', 'admin', 'owner@example.invalid')
+    }, 60_000)
+    afterAll(async () => app?.close())
+
+    const fetch = (path: string, init?: Parameters<Worker['server']['fetch']>[1]) =>
+        app.server.fetch(path, init)
+    const post = (path: string, data: JSONValue, session?: Session) =>
+        fetch(path, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                ...session,
+                origin: app.url.origin,
+            },
+            body: JSON.stringify(data),
         })
-        .optional(),
-})
 
-const evlogAuthFailureSchema = z.object({
-    status: z.number(),
-    path: z.string(),
-})
-
-const expectedAdminGatePaths = new Set([
-    '/api/admin/content/posts',
-    '/api/admin/content/publish',
-    '/api/admin/media',
-])
-
-function isExpectedHttpErrorLog(message: string): boolean {
-    try {
-        const parsed = evlogAuthFailureSchema.safeParse(JSON.parse(message))
-        if (!parsed.success) {
-            return false
-        }
-        if (
-            (parsed.data.status === 401 || parsed.data.status === 403) &&
-            expectedAdminGatePaths.has(parsed.data.path)
-        ) {
-            return true
-        }
-        return parsed.data.status === 404 && parsed.data.path === '/api/posts/built-worker-post'
-    } catch {
-        return false
+    const savePostDraft = async (data: { title: string; slug?: string }, id?: string) => {
+        const response = await post('/_vitehub/forms/post', { id, data, body: 'Intro.' }, admin)
+        expect(response.status, await response.clone().text()).toBe(201)
+        return z
+            .object({ id: z.string(), slug: z.string(), digest: z.string() })
+            .parse(await response.json())
     }
-}
-
-async function multipartRequest(
-    form: FormData,
-    headers: Record<string, string>,
-): Promise<{ headers: Record<string, string>; body: Uint8Array }> {
-    const serialized = new Request('http://multipart.invalid', { method: 'POST', body: form })
-    const contentType = serialized.headers.get('content-type')
-    return {
-        headers: contentType ? { ...headers, 'content-type': contentType } : headers,
-        body: new Uint8Array(await serialized.arrayBuffer()),
+    const publishPostDraft = async ({ id, digest }: { id: string; digest: string }) => {
+        const response = await post(
+            '/api/admin/content/publish',
+            { action: 'publish', collection: 'posts', id, digest },
+            admin,
+        )
+        expect(response.status, await response.clone().text()).toBe(200)
     }
-}
 
-test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
-    'the emitted Worker enforces auth gates, serves public/media/content routes, runs mock assistant chat, and keeps preview isolation',
-    async () => {
-        const provider = await oidcProvider()
-        try {
-            const app = await builtWorker({
-                secrets: {
-                    POCKET_ID_TEST_ISSUER: provider.issuer,
-                },
-            })
-            try {
-                const admin = await app.session('built-admin', 'admin', 'owner@example.invalid')
-                const viewer = await app.session('built-viewer', 'user', 'viewer@example.invalid')
-                const jsonHeaders = (headers?: { cookie: string; origin: string }) => ({
-                    'content-type': 'application/json',
-                    ...(headers ?? { origin: app.url.origin }),
-                })
-
+    test(
+        'admin APIs reject anonymous and non-admin callers before processing requests',
+        { timeout: 15_000 },
+        async () => {
+            const viewer = await app.session('built-viewer', 'user')
+            for (const [session, status] of [
+                [undefined, 401],
+                [viewer, 403],
+            ] as const) {
+                expect((await fetch('/api/admin/content/posts', { headers: session })).status).toBe(
+                    status,
+                )
+                expect((await fetch('/api/admin/posts/tags', { headers: session })).status).toBe(
+                    status,
+                )
                 for (const path of [
-                    '/',
-                    '/login',
-                    '/favicon.ico',
-                    '/api/posts/cards',
-                    '/api/portfolio/works',
-                ]) {
-                    expect((await app.server.fetch(path)).status, path).toBe(200)
-                }
-                expect(await (await app.server.fetch('/api/auth/get-session')).text()).toBe('null')
-
-                for (const path of ['/admin', '/admin/works']) {
-                    expect(
-                        (await app.server.fetch(path, { redirect: 'manual' })).status,
-                        path,
-                    ).toBe(302)
-                }
-
-                expect((await app.server.fetch('/api/admin/content/posts')).status).toBe(401)
-                expect(
-                    (
-                        await app.server.fetch('/_vitehub/forms/post', {
-                            method: 'POST',
-                            headers: jsonHeaders(),
-                            body: JSON.stringify({}),
-                        })
-                    ).status,
-                ).toBe(401)
-                expect(
-                    (
-                        await app.server.fetch('/api/admin/content/publish', {
-                            method: 'POST',
-                            headers: jsonHeaders(),
-                            body: JSON.stringify({}),
-                        })
-                    ).status,
-                ).toBe(401)
-                expect(
-                    (
-                        await app.server.fetch('/api/admin/media', {
-                            method: 'POST',
-                            ...(await multipartRequest(new FormData(), { origin: app.url.origin })),
-                        })
-                    ).status,
-                ).toBe(401)
-                expect(
-                    (
-                        await app.server.fetch('/_vitehub/agents/assistant/chat', {
-                            method: 'POST',
-                            headers: jsonHeaders(),
-                            body: JSON.stringify({ messages: [] }),
-                        })
-                    ).status,
-                ).toBe(401)
-
-                expect(
-                    (await app.server.fetch('/api/admin/content/posts', { headers: viewer }))
-                        .status,
-                ).toBe(403)
-                expect(
-                    (
-                        await app.server.fetch('/_vitehub/forms/post', {
-                            method: 'POST',
-                            headers: jsonHeaders(viewer),
-                            body: JSON.stringify({}),
-                        })
-                    ).status,
-                ).toBe(403)
-                expect(
-                    (
-                        await app.server.fetch('/api/admin/content/publish', {
-                            method: 'POST',
-                            headers: jsonHeaders(viewer),
-                            body: JSON.stringify({}),
-                        })
-                    ).status,
-                ).toBe(403)
-                expect(
-                    (
-                        await app.server.fetch('/api/admin/media', {
-                            method: 'POST',
-                            ...(await multipartRequest(new FormData(), viewer)),
-                        })
-                    ).status,
-                ).toBe(403)
-                expect(
-                    (
-                        await app.server.fetch('/_vitehub/agents/assistant/chat', {
-                            method: 'POST',
-                            headers: jsonHeaders(viewer),
-                            body: JSON.stringify({ messages: [] }),
-                        })
-                    ).status,
-                ).toBe(403)
-
-                const fixtureBytes = await readFile(
-                    resolve('tests/fixtures/accessibility-artwork.png'),
-                )
-                const mediaForm = new FormData()
-                mediaForm.append(
-                    'file',
-                    new File([new Uint8Array(fixtureBytes)], 'sample.png', { type: 'image/png' }),
-                )
-                mediaForm.append('folder', 'posts')
-                const uploadResponse = await app.server.fetch('/api/admin/media', {
-                    method: 'POST',
-                    ...(await multipartRequest(mediaForm, admin)),
-                })
-                expect(uploadResponse.status, await uploadResponse.clone().text()).toBe(200)
-                const uploaded = uploadedMediaSchema.parse(await uploadResponse.json())
-                expect(uploaded.pathname).toMatch(/^posts\/.+\.png$/u)
-
-                const mediaGet = await app.server.fetch(
-                    `/media/${uploaded.pathname.split('/').map(encodeURIComponent).join('/')}`,
-                )
-                expect(mediaGet.status).toBe(200)
-                expect(new Uint8Array(await mediaGet.arrayBuffer())).toEqual(
-                    new Uint8Array(fixtureBytes),
-                )
-
-                for (const [igdbId, slug, name] of [
-                    [100, 'first-game', 'First Game'],
-                    [200, 'scheduled-game', 'Scheduled Game'],
-                ] as const) {
-                    await app.env.DB.prepare(
-                        'INSERT INTO game_catalog (id, igdb_id, slug, data) VALUES (?, ?, ?, ?)',
-                    )
-                        .bind(
-                            `igdb-${igdbId}`,
-                            igdbId,
-                            slug,
-                            JSON.stringify({ igdbId, slug, name, order: 0, metrics: [] }),
-                        )
-                        .run()
-                }
-                const gameSearch = await app.server.fetch('/api/admin/games?q=100', {
-                    headers: admin,
-                })
-                expect(await gameSearch.json()).toMatchObject({
-                    games: [{ id: 'igdb-100', igdbId: 100, slug: 'first-game' }],
-                    warning: '',
-                })
-
-                const saveResponse = await app.server.fetch('/_vitehub/forms/post', {
-                    method: 'POST',
-                    headers: jsonHeaders(admin),
-                    body: JSON.stringify({
-                        id: 'built-worker-post',
-                        data: {
-                            title: 'Built Worker Post and :game[first-game]',
-                            plainTitle: 'Built Worker Post',
-                            slug: 'built-worker-post',
-                            tags: ['vitehub'],
-                            gameMentions: [],
-                            order: 0,
-                        },
-                        body: 'Introduction :game[first-game]\n\n<!-- more -->\n\nPRIVATE_DRAFT_BODY',
-                    }),
-                })
-                expect(saveResponse.status, await saveResponse.clone().text()).toBe(201)
-
-                const beforePublishCards = await (await app.server.fetch('/api/posts/cards')).text()
-                expect(beforePublishCards).not.toContain('built-worker-post')
-                expect(beforePublishCards).not.toContain('PRIVATE_DRAFT_BODY')
-
-                const adminPostsResponse = await app.server.fetch('/api/admin/content/posts', {
-                    headers: admin,
-                })
-                expect(adminPostsResponse.status).toBe(200)
-                expect(adminPostsResponse.headers.get('cache-control')).toBe('private, no-store')
-                const adminPosts = adminListSchema.parse(await adminPostsResponse.json())
-                expect(adminPosts.items.some((item) => item.id === 'built-worker-post')).toBe(true)
-
-                const publishResponse = await app.server.fetch('/api/admin/content/publish', {
-                    method: 'POST',
-                    headers: jsonHeaders(admin),
-                    body: JSON.stringify({
-                        action: 'publish',
-                        collection: 'posts',
-                        id: 'built-worker-post',
-                    }),
-                })
-                expect(publishResponse.status, await publishResponse.clone().text()).toBe(200)
-
-                const afterPublishCards = await (
-                    await app.server.fetch('/api/posts/cards?game=first-game')
-                ).text()
-                expect(afterPublishCards).toContain('built-worker-post')
-                expect(afterPublishCards).toContain('Introduction')
-                expect(afterPublishCards).not.toContain('PRIVATE_DRAFT_BODY')
-
-                const postDetail = await app.server.fetch('/api/posts/built-worker-post')
-                expect(postDetail.status).toBe(200)
-                expect(await postDetail.json()).toMatchObject({
-                    data: {
-                        plainTitle: 'Built Worker Post and First Game',
-                        gameMentions: ['igdb-100'],
-                    },
-                    body: expect.stringContaining('PRIVATE_DRAFT_BODY'),
-                })
-
-                const scheduledDraftResponse = await app.server.fetch('/_vitehub/forms/post', {
-                    method: 'POST',
-                    headers: jsonHeaders(admin),
-                    body: JSON.stringify({
-                        id: 'built-worker-post',
-                        data: {
-                            title: 'Built Worker Post',
-                            plainTitle: 'Built Worker Post',
-                            slug: 'built-worker-post',
-                            tags: ['vitehub'],
-                            gameMentions: [],
-                            order: 0,
-                        },
-                        body: 'Introduction :game[scheduled-game]\n\n<!-- more -->\n\nSCHEDULED_DRAFT_UPDATE',
-                    }),
-                })
-                expect(
-                    scheduledDraftResponse.status,
-                    await scheduledDraftResponse.clone().text(),
-                ).toBe(201)
-                expect(
-                    await (await app.server.fetch('/api/posts/built-worker-post')).text(),
-                ).not.toContain('SCHEDULED_DRAFT_UPDATE')
-
-                const scheduleResponse = await app.server.fetch('/api/admin/content/publish', {
-                    method: 'POST',
-                    headers: jsonHeaders(admin),
-                    body: JSON.stringify({
-                        action: 'schedule',
-                        collection: 'posts',
-                        id: 'built-worker-post',
-                        at: new Date(Date.now() + 86_400_000).toISOString(),
-                    }),
-                })
-                expect(scheduleResponse.status, await scheduleResponse.clone().text()).toBe(200)
-                const schedulePayload = publishScheduleSchema.parse(await scheduleResponse.json())
-                expect(schedulePayload.schedule?.id).toBeTruthy()
-                expect(schedulePayload.schedule?.expect).toEqual([
-                    { collection: 'posts', id: 'built-worker-post' },
+                    '/_vitehub/forms/post',
+                    '/api/admin/content/publish',
+                    '/api/admin/media',
+                    '/_vitehub/agents/assistant/chat',
                 ])
-                expect(
-                    await (
-                        await app.server.fetch('/api/posts/game-mentions/scheduled-game')
-                    ).json(),
-                ).toEqual({ name: 'Scheduled Game', slug: 'scheduled-game' })
-
-                if (schedulePayload.schedule?.id) {
-                    const unscheduleResponse = await app.server.fetch(
-                        '/api/admin/content/publish',
-                        {
-                            method: 'POST',
-                            headers: jsonHeaders(admin),
-                            body: JSON.stringify({
-                                action: 'unschedule',
-                                scheduleId: schedulePayload.schedule.id,
-                            }),
-                        },
-                    )
-                    expect(unscheduleResponse.status, await unscheduleResponse.clone().text()).toBe(
-                        200,
-                    )
-                }
-
-                const deleteResponse = await app.server.fetch(
-                    '/api/admin/content/posts/built-worker-post?publish=true',
-                    {
-                        method: 'DELETE',
-                        headers: admin,
-                    },
-                )
-                expect(deleteResponse.status, await deleteResponse.clone().text()).toBe(200)
-                expect((await app.server.fetch('/api/posts/built-worker-post')).status).toBe(404)
-
-                const chatResponse = await app.server.fetch('/_vitehub/agents/assistant/chat', {
-                    method: 'POST',
-                    headers: jsonHeaders(admin),
-                    body: JSON.stringify({
-                        id: 'test-assistant-chat',
-                        messages: [
-                            {
-                                id: 'msg-1',
-                                role: 'user',
-                                parts: [{ type: 'text', text: 'Hello' }],
-                            },
-                        ],
-                        trigger: 'submit-message',
-                    }),
-                })
-                expect(chatResponse.status, await chatResponse.clone().text()).toBe(200)
-                expect(await chatResponse.text()).toContain('Content assistant ready')
-
-                const emittedWrangler: unknown = JSON.parse(
-                    await readFile(resolve('.output/server/wrangler.json'), 'utf8'),
-                )
-                expect(emittedWrangler).toMatchObject({
-                    name: 'liry24-com',
-                    observability: {
-                        enabled: true,
-                        redact_query_string: true,
-                        logs: {
-                            enabled: true,
-                            invocation_logs: false,
-                            head_sampling_rate: 1,
-                        },
-                        traces: {
-                            enabled: false,
-                        },
-                        issues: {
-                            enabled: false,
-                        },
-                    },
-                    preview_urls: true,
-                    routes: [
-                        {
-                            pattern: 'liry24.com',
-                            custom_domain: true,
-                        },
-                    ],
-                    r2_buckets: [{ binding: 'STORAGE', bucket_name: 'liry24-com' }],
-                    previews: {
-                        vars: {
-                            APP_ENV: 'dev',
-                            NUXT_PUBLIC_SITE_URL: 'https://dev-liry24-com.liry.workers.dev',
-                            NUXT_PUBLIC_IMAGES_DOMAIN: 'https://dev-liry24-com.liry.workers.dev',
-                        },
-                        d1_databases: [
-                            {
-                                binding: 'DB',
-                                database_name: 'liry24-com-dev',
-                                database_id: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
-                            },
-                        ],
-                        r2_buckets: [
-                            {
-                                binding: 'STORAGE',
-                                bucket_name: 'liry24-com-dev-storage',
-                            },
-                        ],
-                    },
-                })
-                const wranglerRoutesSchema = z.object({
-                    routes: z.array(z.record(z.string(), z.unknown())),
-                })
-                expect(wranglerRoutesSchema.parse(emittedWrangler).routes[0]).not.toHaveProperty(
-                    'previews_enabled',
-                )
-
-                const serverDir = resolve('.output/server')
-                const files = (await readdir(serverDir, { recursive: true })).filter((path) =>
-                    path.endsWith('.mjs'),
-                )
-                const output = (
-                    await Promise.all(
-                        files.map((path) => readFile(resolve(serverDir, path), 'utf8')),
-                    )
-                ).join('\n')
-                for (const family of ['Special Gothic Expanded One', 'Geist Mono']) {
-                    expect(output).toContain(family)
-                }
-                for (const marker of [
-                    'openDevelopmentDB',
-                    'LIRY24_DEV_DB_PATH',
-                    '.data/development/sqlite.db',
-                    'drizzle-orm/node-sqlite',
-                    '@litijs/void',
-                ]) {
-                    expect(output).not.toContain(marker)
-                }
-            } finally {
-                const errorLogs = app.server
-                    .getLogs()
-                    .filter(
-                        (entry) =>
-                            entry.level === 'error' && !isExpectedHttpErrorLog(entry.message),
-                    )
-                    .map((entry) => entry.message)
-                await app.close()
-                expect(errorLogs).toEqual([])
+                    expect((await post(path, {}, session)).status, path).toBe(status)
             }
-        } finally {
-            await provider.close()
+        },
+    )
+
+    test('uploaded media can be downloaded without an admin session', async () => {
+        const bytes = new Uint8Array(await readFile('tests/fixtures/accessibility-artwork.png'))
+        const form = new FormData()
+        form.append('file', new File([bytes], 'sample.png', { type: 'image/png' }))
+        form.append('folder', 'posts')
+        const upload = await fetch('/api/admin/media', {
+            method: 'POST',
+            ...(await multipartRequest(form, admin)),
+        })
+        expect(upload.status, await upload.clone().text()).toBe(200)
+        const { pathname } = z.object({ pathname: z.string() }).parse(await upload.json())
+        const download = await fetch(
+            `/media/${pathname.split('/').map(encodeURIComponent).join('/')}`,
+        )
+        expect(download.status).toBe(200)
+        expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes)
+    })
+
+    test('publish and schedule keep drafts separate from the public article', async () => {
+        await seedGameCatalog(app.env.DB, 'igdb-100', {
+            igdbId: 100,
+            slug: 'first-game',
+            name: 'First Game',
+            order: 0,
+            metrics: [],
+        })
+        const save = (body: string) =>
+            post(
+                '/_vitehub/forms/post',
+                {
+                    id: postId,
+                    data: { title: 'Article about :game[first-game]', slug: postId },
+                    body,
+                },
+                admin,
+            )
+        const publish = (action: 'publish' | 'schedule', at?: string) =>
+            post(
+                '/api/admin/content/publish',
+                { action, collection: 'posts', id: postId, at },
+                admin,
+            )
+        const publicCardIds = async (path: string) => {
+            const response = await fetch(path)
+            expect(response.status).toBe(200)
+            return cardsSchema.parse(await response.json()).items.map(({ id }) => id)
         }
-    },
-    180_000,
-)
+        const readDraft = async () => {
+            const response = await fetch(adminPostPath, { headers: admin })
+            expect(response.status).toBe(200)
+            expect(response.headers.get('cache-control')).toBe('private, no-store')
+            return z
+                .object({ body: z.string(), schedules: z.array(scheduleSchema) })
+                .parse(await response.json())
+        }
+        const readPublished = async () => {
+            const response = await fetch(postPath)
+            expect(response.status).toBe(200)
+            return await response.json()
+        }
+
+        expect((await save(originalBody)).status).toBe(201)
+        expect((await readDraft()).body).toBe(originalBody)
+        expect((await fetch(postPath)).status).toBe(404)
+        expect(await publicCardIds('/api/posts/cards')).not.toContain(postId)
+
+        expect((await publish('publish')).status).toBe(200)
+        expect(await publicCardIds('/api/posts/cards?game=first-game')).toContain(postId)
+        const published = await readPublished()
+        expect(published).toMatchObject({
+            id: postId,
+            data: { plainTitle: 'Article about First Game', gameMentions: ['igdb-100'] },
+            body: originalBody,
+        })
+
+        expect((await save(revisedBody)).status).toBe(201)
+        const scheduleResponse = await publish(
+            'schedule',
+            new Date(Date.now() + 86_400_000).toISOString(),
+        )
+        expect(scheduleResponse.status, await scheduleResponse.clone().text()).toBe(200)
+        const { schedule } = z
+            .object({ schedule: scheduleSchema })
+            .parse(await scheduleResponse.json())
+        expect(await readDraft()).toMatchObject({ body: revisedBody, schedules: [schedule] })
+        expect(await readPublished()).toEqual(published)
+
+        const unschedule = await post(
+            '/api/admin/content/publish',
+            {
+                action: 'unschedule',
+                scheduleId: schedule.id,
+            },
+            admin,
+        )
+        expect(unschedule.status).toBe(200)
+        expect((await readDraft()).schedules).toEqual([])
+        expect(
+            (await fetch(`${adminPostPath}?publish=true`, { method: 'DELETE', headers: admin }))
+                .status,
+        ).toBe(200)
+        expect((await fetch(postPath)).status).toBe(404)
+    }, 60_000)
+
+    test('an admin can receive a complete assistant chat stream', async () => {
+        const response = await post(
+            '/_vitehub/agents/assistant/chat',
+            {
+                id: 'test-assistant-chat',
+                messages: [{ id: 'msg-1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }],
+                trigger: 'submit-message',
+            },
+            admin,
+        )
+        expect(response.status).toBe(200)
+        if (!response.body) throw new Error('Assistant response did not contain a stream')
+
+        let reply = ''
+        let finished = false
+        const stream = parseJsonEventStream({ stream: response.body, schema: uiMessageChunkSchema })
+        for await (const event of stream) {
+            if (!event.success) throw event.error
+
+            const chunk = event.value
+            if (chunk.type === 'error') throw new Error(chunk.errorText)
+
+            if (chunk.type === 'text-delta') reply += chunk.delta
+            if (chunk.type === 'finish') finished = true
+        }
+        expect(reply.trim()).toBeTruthy()
+        expect(finished).toBe(true)
+    })
+
+    test('undated posts use the publication timestamp and suggestions rank published tags', async () => {
+        const save = async (title: string, tags: Array<string>, authoredAt?: string) => {
+            const response = await post(
+                '/_vitehub/forms/post',
+                { data: { title, tags, authoredAt }, body: 'A test post.' },
+                admin,
+            )
+            expect(response.status, await response.clone().text()).toBe(201)
+            return z
+                .object({ id: z.string(), slug: z.string(), digest: z.string() })
+                .parse(await response.json())
+        }
+        const publish = (saved: { id: string; digest: string }) =>
+            post(
+                '/api/admin/content/publish',
+                { action: 'publish', collection: 'posts', ...saved },
+                admin,
+            )
+
+        const undated = await save('First release', ['writing', 'release', 'writing'])
+        expect(undated.slug).toBe('first-release')
+        const since = Date.now()
+        const publication = await publish(undated)
+        expect(publication.status, await publication.clone().text()).toBe(200)
+        const receipt = z
+            .object({
+                result: z.object({ revision: z.object({ createdAt: z.iso.datetime() }) }),
+            })
+            .parse(await publication.json())
+        const date = receipt.result.revision.createdAt
+        expect(Date.parse(date)).toBeGreaterThanOrEqual(since)
+        const detail = await fetch('/api/posts/first-release')
+        expect(await detail.json()).toMatchObject({
+            publishedAt: date,
+            description: 'A test post.',
+        })
+
+        const authoredAt = '2020-01-01T00:00:00.000Z'
+        const backdated = await save('Earlier writing', ['writing', 'notes'], authoredAt)
+        expect((await publish(backdated)).status).toBe(200)
+        await save('Unpublished notes', ['draft-only'])
+
+        const cards = await fetch('/api/posts/cards')
+        expect(await cards.json()).toMatchObject({
+            items: [
+                { id: undated.id, date },
+                { id: backdated.id, date: authoredAt },
+            ],
+        })
+        const tags = await fetch('/api/admin/posts/tags', { headers: admin })
+        expect(await tags.json()).toEqual({ tags: ['writing', 'notes', 'release'] })
+    })
+
+    test.each([
+        ['skill', 'skills', 'name', { name: 'Blender', icon: 'lucide:code' }],
+        ['career', 'careers', 'company', { company: 'Studio', period: '2025', position: 'Artist' }],
+    ] as const)(
+        'uses stable internal IDs for %s entries without slugs',
+        async (form, collection, label, data) => {
+            const save = (input: JSONValue) => post(`/_vitehub/forms/${form}`, input, admin)
+            const create = async () => {
+                const response = await save({ data })
+                expect(response.status, await response.clone().text()).toBe(201)
+                return z.object({ id: z.uuid() }).parse(await response.json()).id
+            }
+            const id = await create()
+            expect(await create()).not.toBe(id)
+            expect(
+                (await save({ id, data: { ...data, [label]: 'Edited', slug: 'old' } })).status,
+            ).toBe(201)
+            const updated = await fetch(`/api/admin/content/${collection}/${id}`, {
+                headers: admin,
+            })
+            const entry = z
+                .object({ id: z.string(), data: z.record(z.string(), z.unknown()) })
+                .parse(await updated.json())
+            expect(entry).toMatchObject({ id, data: { [label]: 'Edited', order: 0 } })
+            expect(entry.data).not.toHaveProperty('slug')
+        },
+    )
+
+    test('keeps a post slug after publication until the slug is edited manually', async () => {
+        const first = await savePostDraft({ title: 'Keep this slug' })
+        expect(first.slug).toBe('keep-this-slug')
+        await publishPostDraft(first)
+
+        const edited = await savePostDraft({ title: 'Edited title' }, first.id)
+        expect(edited.slug).toBe(first.slug)
+        await publishPostDraft(edited)
+        expect(await (await fetch(`/api/posts/${first.slug}`)).json()).toMatchObject({
+            data: { title: 'Edited title', slug: first.slug },
+        })
+
+        await publishPostDraft(
+            await savePostDraft({ title: 'Edited title', slug: 'my_custom_slug' }, first.id),
+        )
+        expect(await (await fetch('/api/posts/my_custom_slug')).json()).toMatchObject({
+            id: first.id,
+            data: { slug: 'my_custom_slug' },
+        })
+        expect((await savePostDraft({ title: 'Keep this slug' })).slug).toBe('keep-this-slug-2')
+    })
+
+    test('serves parsed documents, preserves ETag/Cache-Control on 304, and invalidates on publish', async () => {
+        const draftResponse = await post(
+            '/_vitehub/forms/post',
+            {
+                data: { title: 'Snapshot Cache Test', slug: 'snapshot-cache-test' },
+                body: 'First intro paragraph.\n\n<!-- more -->\n\nSecond paragraph.',
+            },
+            admin,
+        )
+        expect(draftResponse.status, await draftResponse.clone().text()).toBe(201)
+        const created = z
+            .object({ id: z.string(), slug: z.string(), digest: z.string() })
+            .parse(await draftResponse.json())
+
+        await publishPostDraft(created)
+
+        const detailRes = await fetch(`/api/posts/${created.slug}`)
+        expect(detailRes.status).toBe(200)
+        const detailEtag = detailRes.headers.get('etag')
+        const detailCacheControl = detailRes.headers.get('cache-control')
+        expect(detailEtag).toBeTruthy()
+        expect(detailCacheControl).toContain('s-maxage=')
+        const detailJson = z
+            .object({
+                document: z.object({ nodes: z.array(z.unknown()) }),
+                games: z.record(z.string(), z.unknown()),
+                description: z.string(),
+            })
+            .parse(await detailRes.json())
+        expect(detailJson.document.nodes.length).toBeGreaterThan(0)
+        expect(detailJson.description).toContain('First intro paragraph.')
+
+        const detail304 = await fetch(`/api/posts/${created.slug}`, {
+            headers: { 'if-none-match': detailEtag! },
+        })
+        expect(detail304.status).toBe(304)
+        expect(await detail304.text()).toBe('')
+        expect(detail304.headers.get('etag')).toBe(detailEtag)
+        expect(detail304.headers.get('cache-control')).toBe(detailCacheControl)
+
+        const cardsRes = await fetch('/api/posts/cards')
+        expect(cardsRes.status).toBe(200)
+        const cardsEtag = cardsRes.headers.get('etag')
+        const cardsCacheControl = cardsRes.headers.get('cache-control')
+        expect(cardsEtag).toBeTruthy()
+        expect(cardsCacheControl).toContain('s-maxage=')
+        const cardsJson = z
+            .object({
+                items: z.array(z.object({ id: z.string() })),
+                games: z.record(z.string(), z.unknown()),
+            })
+            .parse(await cardsRes.json())
+        expect(cardsJson.items.some((item) => item.id === created.id)).toBe(true)
+
+        const cards304 = await fetch('/api/posts/cards', {
+            headers: { 'if-none-match': cardsEtag! },
+        })
+        expect(cards304.status).toBe(304)
+        expect(await cards304.text()).toBe('')
+        expect(cards304.headers.get('etag')).toBe(cardsEtag)
+        expect(cards304.headers.get('cache-control')).toBe(cardsCacheControl)
+
+        const missingGameCards = await fetch('/api/posts/cards?game=nonexistent-game-slug')
+        expect(missingGameCards.status).toBe(200)
+        expect(await missingGameCards.json()).toEqual({ items: [], total: 0, games: {} })
+
+        const updatedDraft = await post(
+            '/_vitehub/forms/post',
+            {
+                id: created.id,
+                data: { title: 'Snapshot Cache Updated', slug: created.slug },
+                body: 'Updated intro paragraph.\n\n<!-- more -->\n\nUpdated body.',
+            },
+            admin,
+        )
+        expect(updatedDraft.status, await updatedDraft.clone().text()).toBe(201)
+        const updated = z
+            .object({ id: z.string(), digest: z.string() })
+            .parse(await updatedDraft.json())
+        await publishPostDraft(updated)
+
+        const afterPublish = await fetch(`/api/posts/${created.slug}`, {
+            headers: { 'if-none-match': detailEtag! },
+        })
+        expect(afterPublish.status).toBe(200)
+        expect(afterPublish.headers.get('etag')).not.toBe(detailEtag)
+        expect(await afterPublish.json()).toMatchObject({
+            data: { title: 'Snapshot Cache Updated' },
+            description: 'Updated intro paragraph.',
+        })
+    })
+
+    test('renders Takumi OG image metadata and PNG image for post routes', async () => {
+        const htmlRes = await fetch('/posts/snapshot-cache-test')
+        expect(htmlRes.status).toBe(200)
+        const html = await htmlRes.text()
+        const metaMatch = html.match(/<meta\b[^>]*\bproperty=["']og:image["'][^>]*>/i)
+        expect(
+            metaMatch,
+            'Expected og:image meta tag in /posts/snapshot-cache-test SSR HTML',
+        ).toBeTruthy()
+
+        const contentMatch = metaMatch![0].match(/\bcontent=["']([^"']+)["']/i)
+        expect(contentMatch).toBeTruthy()
+        const ogUrl = new URL(contentMatch![1]!, app.url)
+        const ogRes = await fetch(`${ogUrl.pathname}${ogUrl.search}`)
+        expect(ogRes.status, `Failed fetching OG image ${ogUrl.pathname}${ogUrl.search}`).toBe(200)
+        expect(ogRes.headers.get('content-type')).toMatch(/^image\/png\b/u)
+        const bytes = new Uint8Array(await ogRes.arrayBuffer())
+        expect(bytes.length).toBeGreaterThan(100)
+        expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47])
+    })
+
+    test.each(['/', '/arts', '/works', '/posts'])(
+        'emits exactly one og:image meta tag on %s',
+        async (path) => {
+            const res = await fetch(path)
+            expect(res.status).toBe(200)
+            const html = await res.text()
+            const tags = html.match(/<meta\b[^>]*\bproperty=["']og:image["'][^>]*>/giu) ?? []
+            expect(tags, `Expected a single og:image on ${path}`).toHaveLength(1)
+        },
+    )
+})

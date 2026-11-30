@@ -4,37 +4,18 @@ import type { HTMLAttributes } from 'vue'
 
 interface Props {
     text: string
-    case?: 'upper' | 'lower'
     duration?: number
-    animateOnLoad?: boolean
     as?: string
     class?: HTMLAttributes['class']
 }
-const {
-    text,
-    case: textCase = 'lower',
-    duration = 800,
-    animateOnLoad = false,
-    as = 'span',
-    class: className = undefined,
-} = defineProps<Props>()
+const { text, duration = 600, as = 'span', class: className = undefined } = defineProps<Props>()
 
-const emit = defineEmits(['mouseenter', 'mouseleave'])
-
-const alphabets = {
-    upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-    lower: 'abcdefghijklmnopqrstuvwxyz',
-}
+const reducedMotion = usePreferredReducedMotion()
+const alphabet = 'abcdefghijklmnopqrstuvwxyz'
 const displayText = ref(text.split(''))
 const iterations = ref(0)
 
-const getRandomLetter = () =>
-    alphabets[textCase][Math.floor(Math.random() * alphabets[textCase].length)] || ''
-
-const triggerAnimation = () => {
-    iterations.value = 0
-    startAnimation()
-}
+const getRandomLetter = () => alphabet[Math.floor(Math.random() * alphabet.length)] || ''
 
 const { pause, resume } = useIntervalFn(
     () => {
@@ -43,46 +24,31 @@ const { pause, resume } = useIntervalFn(
                 l === ' ' ? l : i <= iterations.value ? (text[i] ?? '') : getRandomLetter(),
             )
             iterations.value += 0.1
-        } else {
-            pause()
-        }
+        } else pause()
     },
-    computed(() => duration / (text.length * 10)),
+    computed(() => duration / Math.max(text.length * 10, 1)),
+    { immediate: false },
 )
-
-const startAnimation = () => {
-    pause()
-    resume()
-}
 
 watch(
     () => text,
     (newText) => {
         displayText.value = newText.split('')
-        triggerAnimation()
+        iterations.value = 0
+        pause()
+        if (reducedMotion.value !== 'reduce') resume()
     },
 )
-
-if (animateOnLoad) {
-    triggerAnimation()
-}
 </script>
 
 <template>
-    <Primitive
-        :as="as"
-        :class="cn('flex', className)"
-        @mouseenter="emit('mouseenter')"
-        @mouseleave="emit('mouseleave')"
-    >
-        <Motion
+    <Primitive :as="as" :class="cn('flex', className)">
+        <span
             v-for="(letter, i) in displayText"
             :key="i"
-            as="span"
-            :delay="i * (duration / (text.length * 10))"
-            :class="cn('inline-block', letter === ' ' ? 'w-3' : '')"
+            :class="cn('inline-block', letter === ' ' ? 'w-2 sm:w-3' : '')"
         >
             {{ letter }}
-        </Motion>
+        </span>
     </Primitive>
 </template>
