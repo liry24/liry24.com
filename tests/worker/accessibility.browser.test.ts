@@ -216,13 +216,34 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                 await scanWorkViewer()
 
                 await visit('/posts')
-                await auditPage
-                    .getByRole('link')
+                const postLink = auditPage
+                    .getByRole('link', { name: 'Played VALORANT (article)', exact: true })
                     .and(auditPage.locator(`a[href="${POST_PATH}"]`))
-                    .waitFor()
+                const postCard = auditPage.getByRole('article').filter({ has: postLink })
+                await postLink.waitFor()
                 await scan('posts')
 
-                await visit(POST_PATH)
+                const gameLinks = postCard.getByRole('link', { name: 'VALORANT', exact: true })
+                expect(await gameLinks.count()).toBe(2)
+                await gameLinks.last().click()
+                await auditPage.waitForURL(new URL('/posts?game=valorant', app.url).href)
+
+                await visit('/posts')
+                await postCard.click({ position: { x: 8, y: 8 } })
+                await auditPage.waitForURL(new URL(POST_PATH, app.url).href)
+
+                await visit('/posts')
+                await postLink.focus()
+                await auditPage.keyboard.press('Tab')
+                await expectFocus(gameLinks.first())
+                await auditPage.keyboard.press('Shift+Tab')
+                await expectFocus(postLink)
+                expect(await postLink.evaluate((link) => getComputedStyle(link).outlineStyle)).toBe(
+                    'solid',
+                )
+                await auditPage.keyboard.press('Enter')
+                await auditPage.waitForURL(new URL(POST_PATH, app.url).href)
+
                 await auditPage
                     .getByRole('heading', { level: 1 })
                     .locator('a[href="/posts?game=valorant"]')
@@ -283,15 +304,33 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                 await scan('admin-skills-reorder')
 
                 await visit('/admin/gameStats')
+                await auditPage.locator('[data-game-group="igdb-126459"]').waitFor()
+                await scan('admin-game-stats')
+
                 await auditPage.getByRole('button', { name: 'Add', exact: true }).click()
-                await dialog.getByLabel('Game', { exact: true }).selectOption('igdb-126459')
+                const gameInput = dialog.getByRole('combobox', { name: 'Game', exact: true })
+                await gameInput.click()
+                await gameInput.fill('VALORANT')
+                await auditPage
+                    .getByRole('option', { name: /^VALORANT\b/i })
+                    .first()
+                    .click()
+                await dialog.getByRole('button', { name: 'Configure' }).first().click()
                 await scan('admin-stat-editor')
                 await auditPage.keyboard.press('Escape')
                 await dialog.waitFor({ state: 'hidden' })
 
-                await visit('/admin/games')
-                await auditPage.locator('[data-item-id="igdb-126459"]').waitFor()
-                await scan('admin-games')
+                await auditPage.getByRole('button', { name: 'Edit VALORANT settings' }).click()
+                await dialog.getByLabel('Metric label', { exact: true }).first().waitFor()
+                await scan('admin-game-settings')
+                await auditPage.keyboard.press('Escape')
+                await dialog.waitFor({ state: 'hidden' })
+
+                await auditPage.getByRole('button', { name: 'Manage games' }).click()
+                await dialog.locator('[data-catalog-game-id="igdb-126459"]').waitFor()
+                await scan('admin-manage-games')
+                await auditPage.keyboard.press('Escape')
+                await dialog.waitFor({ state: 'hidden' })
 
                 await visit('/admin/careers')
                 await scan('admin-careers-empty')
@@ -307,7 +346,13 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                 await auditPage.setViewportSize({ width: 390, height: 844 })
                 await visit('/admin/gameStats')
                 await auditPage.getByRole('button', { name: 'Add', exact: true }).click()
-                await dialog.getByLabel('Game', { exact: true }).selectOption('igdb-126459')
+                const mobileGameInput = dialog.getByRole('combobox', { name: 'Game', exact: true })
+                await mobileGameInput.click()
+                await mobileGameInput.fill('VALORANT')
+                await auditPage
+                    .getByRole('option', { name: /^VALORANT\b/i })
+                    .first()
+                    .click()
                 await scan('admin-stat-editor')
                 await auditPage.keyboard.press('Escape')
                 await dialog.waitFor({ state: 'hidden' })
