@@ -7,7 +7,7 @@ import {
     ComboboxItem,
     ComboboxList,
 } from '@ui-sdk/vue/combobox'
-import { computed, shallowRef, useId, watch } from 'vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
 
 import { UIcon } from '#components'
 
@@ -34,6 +34,7 @@ const emit = defineEmits<{ select: [value: string] }>()
 
 const inputId = useId()
 const icons = useUiIcons()
+const inputQuery = ref('')
 const toItems = (values: Array<string>) => values.map((value) => ({ value, label: value }))
 const partialItems = shallowRef<ReturnType<typeof toItems>>([])
 const { state, setQuery, reload } = useAsyncOptions(
@@ -61,6 +62,7 @@ watch(
     open,
     (value) => {
         if (!value) {
+            inputQuery.value = ''
             partialItems.value = []
             setQuery('')
         }
@@ -68,10 +70,11 @@ watch(
     { flush: 'sync' },
 )
 
-function search(query: string) {
-    if (!open.value) return
+function search(query: string, details?: { composing?: boolean }) {
+    inputQuery.value = query
+    if (!open.value || details?.composing) return
     if (query !== state.value.query) partialItems.value = []
-    setQuery(query)
+    setQuery(query, details)
 }
 
 function select(value: unknown) {
@@ -94,7 +97,7 @@ function select(value: unknown) {
         <div class="ui-search-picker-body">
             <Combobox
                 :items="visibleItems"
-                :query="state.query"
+                :query="inputQuery"
                 :status="state.status"
                 :filter="false"
                 :auto-highlight="true"

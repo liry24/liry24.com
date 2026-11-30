@@ -4,6 +4,11 @@ const appConfig = useAppConfig()
 
 const tabs = [
     {
+        label: 'home',
+        to: '/',
+        title: 'Liry24',
+    },
+    {
         label: 'arts',
         to: '/arts',
     },
@@ -17,10 +22,11 @@ const tabs = [
     },
 ]
 
-const titleHovered = ref(false)
-const originalTitle = computed(
-    () => tabs.find((tab) => route.path.startsWith(tab.to))?.label || 'Liry24',
+const activeTab = computed(() =>
+    tabs.find((tab) => (tab.to === '/' ? route.path === '/' : route.path.startsWith(tab.to))),
 )
+const titleHovered = ref(false)
+const originalTitle = computed(() => activeTab.value?.title ?? activeTab.value?.label ?? 'Liry24')
 const title = computed(() => (titleHovered.value ? 'back to home' : originalTitle.value))
 
 watch(
@@ -84,17 +90,17 @@ const showIgdbAttribution = computed(() => route.path === '/' || route.path.star
                     <div class="flex items-center gap-1.5 sm:gap-2">
                         <nav
                             aria-label="Primary"
-                            class="text-toned flex items-center gap-3 font-mono text-base font-medium sm:gap-4 sm:text-lg"
+                            class="text-muted flex items-center gap-3 font-mono text-sm font-medium sm:gap-4"
                         >
                             <NuxtLink
                                 v-for="tab in tabs"
                                 :key="tab.to"
                                 :to="tab.to"
-                                :aria-current="route.path.startsWith(tab.to) ? 'page' : undefined"
+                                :aria-current="activeTab === tab ? 'page' : undefined"
                                 :class="
                                     cn(
                                         'hover:text-highlighted rounded-md px-1.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
-                                        route.path.startsWith(tab.to) && 'text-highlighted',
+                                        activeTab === tab && 'text-highlighted',
                                     )
                                 "
                             >

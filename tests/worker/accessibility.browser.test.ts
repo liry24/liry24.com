@@ -216,13 +216,34 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                 await scanWorkViewer()
 
                 await visit('/posts')
-                await auditPage
-                    .getByRole('link')
+                const postLink = auditPage
+                    .getByRole('link', { name: 'Played VALORANT (article)', exact: true })
                     .and(auditPage.locator(`a[href="${POST_PATH}"]`))
-                    .waitFor()
+                const postCard = auditPage.getByRole('article').filter({ has: postLink })
+                await postLink.waitFor()
                 await scan('posts')
 
-                await visit(POST_PATH)
+                const gameLinks = postCard.getByRole('link', { name: 'VALORANT', exact: true })
+                expect(await gameLinks.count()).toBe(2)
+                await gameLinks.last().click()
+                await auditPage.waitForURL(new URL('/posts?game=valorant', app.url).href)
+
+                await visit('/posts')
+                await postCard.click({ position: { x: 8, y: 8 } })
+                await auditPage.waitForURL(new URL(POST_PATH, app.url).href)
+
+                await visit('/posts')
+                await postLink.focus()
+                await auditPage.keyboard.press('Tab')
+                await expectFocus(gameLinks.first())
+                await auditPage.keyboard.press('Shift+Tab')
+                await expectFocus(postLink)
+                expect(await postLink.evaluate((link) => getComputedStyle(link).outlineStyle)).toBe(
+                    'solid',
+                )
+                await auditPage.keyboard.press('Enter')
+                await auditPage.waitForURL(new URL(POST_PATH, app.url).href)
+
                 await auditPage
                     .getByRole('heading', { level: 1 })
                     .locator('a[href="/posts?game=valorant"]')

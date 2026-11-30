@@ -62,13 +62,13 @@ function handleOpenChange(next: boolean) {
     } else query.value = props.displayLabel ?? ''
 }
 
-function handleQueryChange(next: string) {
+function handleQueryChange(next: string, details?: { composing?: boolean }) {
     query.value = next
     if (!open.value && next !== (props.displayLabel ?? '')) {
         open.value = true
         emit('open-change', true)
     }
-    emit('query-change', next)
+    if (!details?.composing) emit('query-change', next)
 }
 
 function handleValueChange(next: unknown) {

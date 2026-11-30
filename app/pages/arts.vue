@@ -17,10 +17,7 @@ onMounted(() => {
 })
 
 useSeoMeta({ title: 'Arts', description: 'A collection of artworks by Liry24.' })
-defineOgImage('Home.takumi', { title: 'Liry24', subpath: 'arts' }, [
-    { key: 'og' },
-    { key: 'whatsapp', width: 800, height: 800 },
-])
+defineOgImage('Home.takumi', { title: 'Liry24', subpath: 'arts' }, { width: 1200, height: 630 })
 </script>
 
 <template>

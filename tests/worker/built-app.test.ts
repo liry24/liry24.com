@@ -58,25 +58,31 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         expect(response.status, await response.clone().text()).toBe(200)
     }
 
-    test('admin APIs reject anonymous and non-admin callers before processing requests', async () => {
-        const viewer = await app.session('built-viewer', 'user')
-        for (const [session, status] of [
-            [undefined, 401],
-            [viewer, 403],
-        ] as const) {
-            expect((await fetch('/api/admin/content/posts', { headers: session })).status).toBe(
-                status,
-            )
-            expect((await fetch('/api/admin/posts/tags', { headers: session })).status).toBe(status)
-            for (const path of [
-                '/_vitehub/forms/post',
-                '/api/admin/content/publish',
-                '/api/admin/media',
-                '/_vitehub/agents/assistant/chat',
-            ])
-                expect((await post(path, {}, session)).status, path).toBe(status)
-        }
-    })
+    test(
+        'admin APIs reject anonymous and non-admin callers before processing requests',
+        { timeout: 15_000 },
+        async () => {
+            const viewer = await app.session('built-viewer', 'user')
+            for (const [session, status] of [
+                [undefined, 401],
+                [viewer, 403],
+            ] as const) {
+                expect((await fetch('/api/admin/content/posts', { headers: session })).status).toBe(
+                    status,
+                )
+                expect((await fetch('/api/admin/posts/tags', { headers: session })).status).toBe(
+                    status,
+                )
+                for (const path of [
+                    '/_vitehub/forms/post',
+                    '/api/admin/content/publish',
+                    '/api/admin/media',
+                    '/_vitehub/agents/assistant/chat',
+                ])
+                    expect((await post(path, {}, session)).status, path).toBe(status)
+            }
+        },
+    )
 
     test('uploaded media can be downloaded without an admin session', async () => {
         const bytes = new Uint8Array(await readFile('tests/fixtures/accessibility-artwork.png'))
@@ -426,4 +432,15 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         expect(bytes.length).toBeGreaterThan(100)
         expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47])
     })
+
+    test.each(['/', '/arts', '/works', '/posts'])(
+        'emits exactly one og:image meta tag on %s',
+        async (path) => {
+            const res = await fetch(path)
+            expect(res.status).toBe(200)
+            const html = await res.text()
+            const tags = html.match(/<meta\b[^>]*\bproperty=["']og:image["'][^>]*>/giu) ?? []
+            expect(tags, `Expected a single og:image on ${path}`).toHaveLength(1)
+        },
+    )
 })

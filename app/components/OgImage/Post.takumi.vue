@@ -46,24 +46,21 @@ const clippedDescription = computed(() => {
             "
         />
 
-        <div class="relative flex items-center justify-between">
-            <div class="flex items-center gap-4">
-                <span
-                    class="text-4xl tracking-tight text-white"
-                    style="font-family: 'Special Gothic Expanded One'"
-                >
-                    Liry24
-                </span>
-                <span class="font-mono text-3xl font-light text-zinc-400">// posts</span>
-            </div>
-            <span v-if="date" class="font-mono text-2xl text-zinc-400">{{ date }}</span>
+        <div class="relative flex items-center">
+            <span
+                class="text-4xl tracking-tight text-white"
+                style="font-family: 'Special Gothic Expanded One'"
+            >
+                Liry24
+            </span>
+            <span class="ml-5 font-mono text-3xl font-light text-zinc-400">// posts</span>
         </div>
 
         <div class="relative flex flex-col gap-5">
             <h1 :class="titleSize" class="leading-[1.2] font-bold tracking-tight text-white">
                 {{ title }}
             </h1>
-            <p v-if="description" class="text-[26px] leading-[1.5] text-zinc-300">
+            <p v-if="description" class="text-[26px] leading-normal text-zinc-300">
                 {{ clippedDescription }}
             </p>
         </div>
@@ -78,7 +75,7 @@ const clippedDescription = computed(() => {
                     #{{ tag }}
                 </span>
             </div>
-            <span class="font-mono text-2xl text-zinc-400">liry24.com</span>
+            <span v-if="date" class="font-mono text-2xl text-zinc-400">{{ date }}</span>
         </div>
     </div>
 </template>

@@ -70,8 +70,8 @@ useHead({
 <template>
     <UPage v-if="post && data" :ui="{ center: 'flex flex-col gap-6 items-center' }">
         <UContainer class="flex max-w-4xl flex-col items-center gap-6">
-            <h1 class="text-heading text-center">
-                <PostTitle :title="data.title" />
+            <h1 class="text-heading text-center leading-9.5">
+                <PostTitle :title="data.title" class="" />
             </h1>
 
             <div class="flex items-center gap-3">
