@@ -324,44 +324,7 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
                 />
             </div>
 
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
-                <article
-                    v-for="post in data.posts.slice(0, 10)"
-                    :key="String(post.slug)"
-                    class="hover:border-default hover:bg-muted/60 flex h-full flex-col justify-between gap-3 rounded-2xl border border-transparent p-5 transition-[background-color,border-color] duration-200 ease-out motion-reduce:transition-none sm:p-6"
-                >
-                    <div class="flex flex-col gap-2.5">
-                        <h3
-                            class="text-highlighted line-clamp-2 text-xl font-bold tracking-tight sm:text-2xl"
-                        >
-                            <PostTitle :title="post.title" :to="`/posts/${post.slug}`" />
-                        </h3>
-
-                        <MarkdownDocument
-                            v-if="post.excerpt.nodes.length"
-                            :value="post.excerpt"
-                            class="text-toned line-clamp-3 text-sm leading-relaxed wrap-break-word *:first:mt-0 *:last:mb-0"
-                        />
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
-                        <NuxtTime
-                            v-if="post.date"
-                            :datetime="post.date"
-                            date-style="short"
-                            time-style="short"
-                            class="text-muted font-mono text-xs leading-none text-nowrap tabular-nums sm:text-sm"
-                        />
-                        <span
-                            v-for="(tag, index) in post.tags.filter((tag) => tag !== null)"
-                            :key="`tag-${index}`"
-                            class="text-muted font-mono text-xs"
-                        >
-                            #{{ tag }}
-                        </span>
-                    </div>
-                </article>
-            </div>
+            <PostCardGrid :posts="data.posts" />
         </Motion>
     </div>
 </template>
