@@ -6,8 +6,9 @@ const mimeExtensions = new Map<string, string>([
     ['image/gif', 'gif'],
 ])
 
-const allowedFolders = new Set(['posts', 'works', 'arts', 'games', 'uploads'])
+const allowedFolders = new Set(['posts', 'works', 'arts', 'art-depths', 'games', 'uploads'])
 const maxFileBytes = 10 * 1024 * 1024
+const maxDepthBytes = 2 * 1024 * 1024
 
 export default defineEventHandler(async (event): Promise<MediaReference> => {
     await requireAdminSession(event)
@@ -15,6 +16,16 @@ export default defineEventHandler(async (event): Promise<MediaReference> => {
     const fileEntry = formData.get('file')
     if (!fileEntry || typeof fileEntry === 'string')
         throw createError({ status: 400, statusText: 'Image file is required' })
+
+    const rawFolder = String(formData.get('folder') ?? getQuery(event).folder ?? 'uploads')
+    const folder = allowedFolders.has(rawFolder) ? rawFolder : 'uploads'
+
+    if (folder === 'art-depths' && fileEntry.type !== 'image/png') {
+        throw createError({
+            status: 400,
+            statusText: 'Depth maps must be uploaded as PNG.',
+        })
+    }
 
     const extension = mimeExtensions.get(fileEntry.type)
     if (!extension) {
@@ -24,22 +35,30 @@ export default defineEventHandler(async (event): Promise<MediaReference> => {
         })
     }
 
-    if (fileEntry.size <= 0 || fileEntry.size > maxFileBytes) {
+    const sizeLimit = folder === 'art-depths' ? maxDepthBytes : maxFileBytes
+    if (fileEntry.size <= 0 || fileEntry.size > sizeLimit) {
         throw createError({
             status: 400,
-            statusText: 'Image must be between 1 byte and 10 MB.',
+            statusText:
+                folder === 'art-depths'
+                    ? 'Depth map must be between 1 byte and 2 MB.'
+                    : 'Image must be between 1 byte and 10 MB.',
         })
     }
 
-    const rawFolder = String(formData.get('folder') ?? getQuery(event).folder ?? 'uploads')
-    const folder = allowedFolders.has(rawFolder) ? rawFolder : 'uploads'
     const baseName = fileEntry.name
         .replace(/\.[^.]+$/u, '')
         .toLowerCase()
         .replaceAll(/[^a-z0-9_-]+/gu, '-')
         .replaceAll(/^-+|-+$/gu, '')
         .slice(0, 48)
-    const pathname = `${folder}/${crypto.randomUUID()}-${baseName || 'image'}.${extension}`
+    const suffix = crypto.randomUUID()
+    const pathname =
+        folder === 'arts'
+            ? `${baseName || 'image'}-${suffix}.${extension}`
+            : folder === 'art-depths'
+              ? `art-depths/${baseName || 'depth'}-${suffix}.png`
+              : `${folder}/${suffix}-${baseName || 'image'}.${extension}`
 
     const bytes = new Uint8Array(await fileEntry.arrayBuffer())
     const [putError, stored] = await blob.put(pathname, bytes, {

@@ -179,9 +179,9 @@ async function exerciseArtworkEditor(page: Page, bytes: Buffer) {
             .getByText(/rejected-art.png/)
             .waitFor()
         const image = dialog.getByRole('img', { name: 'Gallery images 1' })
-        expect(await image.getAttribute('src')).toMatch(/first-art\.png$/u)
+        expect(await image.getAttribute('src')).toMatch(/first-art-[0-9a-f-]{36}\.png$/u)
         await dialog.getByRole('button', { name: 'Move image 2 earlier' }).click()
-        expect(await image.getAttribute('src')).toMatch(/last-art\.png$/u)
+        expect(await image.getAttribute('src')).toMatch(/last-art-[0-9a-f-]{36}\.png$/u)
         await dialog.getByRole('button', { name: 'Remove image 2' }).click()
         expect(await dialog.getByRole('img').count()).toBe(1)
         await dialog.getByRole('textbox', { name: 'Title' }).fill('Synthetic new artwork')
@@ -208,7 +208,7 @@ async function exerciseArtworkEditor(page: Page, bytes: Buffer) {
             data: {
                 slug: 'custom-artwork-slug',
                 description: 'A short description',
-                images: [{ pathname: expect.stringMatching(/last-art\.png$/u) }],
+                images: [{ pathname: expect.stringMatching(/last-art-[0-9a-f-]{36}\.png$/u) }],
             },
         })
         await dialog.waitFor({ state: 'hidden' })

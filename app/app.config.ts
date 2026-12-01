@@ -1,15 +1,17 @@
 export default defineAppConfig({
     app: {
         urls: {
-            liriaGraphics: {
-                name: 'LiriaGraphics',
-                category: 'website',
-                url: 'https://eicosapenta.booth.pm',
-            },
             avatio: {
                 name: 'Avatio',
                 category: 'website',
                 url: 'https://avatio.me',
+                description: 'VR-SNS avatar setups sharing platform.',
+            },
+            liriaGraphics: {
+                name: 'LiriaGraphics',
+                category: 'website',
+                url: 'https://eicosapenta.booth.pm',
+                description: 'Digital assets store for VRChat avatars. Available on BOOTH.',
             },
             presocial: {
                 name: 'Presocial',

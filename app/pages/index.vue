@@ -11,40 +11,17 @@ const overlay = useOverlay()
 const modalStacks = overlay.create(LazyStacksModal)
 const modalGameStats = overlay.create(LazyGameStatsViewer)
 
-const arts = usePortfolioData('arts')
-const socials = usePortfolioData('socials')
-const careers = usePortfolioData('careers')
-const skills = usePortfolioData('skills')
-const gameStats = useFetch('/api/portfolio/gameStats')
-const posts = useFetch<PostCardsPage>('/api/posts/cards', { query: { limit: 4 } })
-await Promise.all([arts, socials, careers, skills, gameStats, posts])
-provide(
-    postGameMentionsKey,
-    computed(() => posts.data.value?.games ?? {}),
-)
+const { arts, socials, careers, skills, posts, statGames, findStatGameBySlug } =
+    await useHomePortfolio()
 
-const data = computed(() => ({
-    arts: arts.data.value || [],
-    socials: socials.data.value?.map((entry) => entry.data) || [],
-    careers: careers.data.value?.map((entry) => entry.data) || [],
-    skills: skills.data.value || [],
-    posts: posts.data.value?.items ?? [],
-}))
-
-const statGames = computed(() =>
-    (gameStats.data.value?.games ?? []).map((game) => ({
-        ...game,
-        periods: (gameStats.data.value?.items ?? [])
-            .filter((period) => period.data.game === game.id)
-            .map((period) => period.data),
-    })),
-)
+const featuredProjects = [app.urls.avatio, app.urls.liriaGraphics]
+const secondaryProjects = [app.urls.presocial, app.urls.polarbearlab, app.urls.liria]
 
 useKeyCommand(modalStacks.open)
 
 onMounted(() => {
     const slug = typeof route.query.game === 'string' ? route.query.game : undefined
-    const matched = slug ? statGames.value.find((entry) => entry.data.slug === slug) : undefined
+    const matched = findStatGameBySlug(slug)
     if (matched) modalGameStats.open({ game: matched.data, periods: matched.periods })
 })
 
@@ -54,56 +31,49 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
 </script>
 
 <template>
-    <div v-if="data" class="flex flex-col items-start gap-24">
-        <div
-            class="group relative z-1 h-156 w-full overflow-hidden object-cover p-8 pl-0 lg:fixed lg:inset-y-0 lg:right-0 lg:h-full lg:max-w-[43dvw]"
-        >
-            <div class="size-full overflow-hidden rounded-2xl object-cover">
-                <NuxtImg
-                    src="https://images.liry24.com/telephones-PH-mY6.png"
-                    class="size-full scale-102 transition-transform group-hover:scale-100"
-                />
-            </div>
-            <span
-                class="absolute right-6 bottom-6 font-[Instrument_Serif] text-2xl tracking-tighter opacity-0 shadow-xl transition-opacity [text-box:trim-both_cap_alphabetic] group-hover:opacity-100"
-            >
-                Art Name
-            </span>
-        </div>
+    <div class="flex w-full flex-col gap-12 lg:gap-0">
+        <HomeArtShowcase v-if="arts.length" :arts="arts" />
 
-        <div class="flex w-full flex-col items-start gap-24 lg:max-w-[50dvw]">
+        <div
+            class="flex w-full flex-col gap-14 sm:gap-16 lg:gap-20"
+            :class="arts.length ? 'lg:w-[52%] lg:max-w-3xl' : 'max-w-4xl'"
+        >
             <Motion
-                v-if="data.socials.length"
+                v-if="socials.length"
+                as="nav"
+                aria-label="Social links"
                 :initial="{ opacity: 0, y: 8 }"
                 :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.1 }"
+                :transition="{ delay: 0.08 }"
             >
-                <div
-                    class="mx-auto flex max-w-2xl flex-wrap items-center justify-center gap-1.5 sm:gap-2"
-                >
-                    <UButton
-                        v-for="(social, index) in data.socials"
-                        :key="`social-${index}`"
-                        :to="social.href"
-                        target="_blank"
-                        :icon="social.icon"
-                        :label="social.label"
-                        color="neutral"
-                        variant="ghost"
-                        class="text-toned gap-2"
-                    />
-                </div>
+                <ul class="flex flex-wrap items-center justify-start gap-1.5 sm:gap-2">
+                    <li v-for="social in socials" :key="social.id">
+                        <UButton
+                            :to="social.data.href"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            :icon="social.data.icon"
+                            :label="social.data.label"
+                            color="neutral"
+                            variant="ghost"
+                            class="text-toned gap-2"
+                        />
+                    </li>
+                </ul>
             </Motion>
 
             <Motion
+                v-if="posts.length"
                 as="section"
+                aria-labelledby="home-posts-heading"
                 :initial="{ opacity: 0, y: 10 }"
                 :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.15 }"
-                class="flex w-full max-w-6xl flex-col gap-5 self-center"
+                :transition="{ delay: 0.12 }"
+                class="flex flex-col gap-5"
             >
                 <div class="flex items-center justify-between gap-4">
                     <h2
+                        id="home-posts-heading"
                         class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
                     >
                         Latest Posts
@@ -119,178 +89,162 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
                     />
                 </div>
 
-                <PostCardGrid :posts="data.posts" />
+                <PostCardGrid :posts="posts" heading-level="h3" />
             </Motion>
 
-            <USeparator decorative />
+            <USeparator v-if="posts.length" decorative />
 
             <Motion
                 as="section"
+                aria-labelledby="home-projects-heading"
+                :initial="{ opacity: 0, y: 10 }"
+                :animate="{ opacity: 1, y: 0 }"
+                :transition="{ delay: 0.16 }"
+                class="flex flex-col gap-8 sm:gap-10"
+            >
+                <h2
+                    id="home-projects-heading"
+                    class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
+                >
+                    Projects
+                </h2>
+
+                <ul class="flex flex-col gap-10 sm:gap-12">
+                    <li v-for="project in featuredProjects" :key="project.url" class="min-w-0">
+                        <NuxtLink
+                            :to="project.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="group inline-flex max-w-full flex-col items-start gap-2.5 rounded-lg transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none"
+                        >
+                            <div class="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+                                <span
+                                    v-if="project.name === 'LiriaGraphics'"
+                                    class="text-highlighted font-[Geist] text-3xl leading-none font-bold tracking-tighter sm:text-[2.7rem]"
+                                >
+                                    Liria<span class="font-thin tracking-[-0.07em]">Graphics</span>
+                                </span>
+                                <span
+                                    v-else
+                                    class="text-highlighted font-[Instrument_Serif] text-4xl leading-none sm:text-5xl"
+                                >
+                                    {{ project.name }}
+                                </span>
+                                <span
+                                    class="text-muted font-mono text-xs font-light tracking-wide break-all sm:text-sm"
+                                >
+                                    {{ withoutProtocol(project.url) }}
+                                </span>
+                            </div>
+
+                            <p class="text-toned max-w-prose text-sm leading-relaxed tracking-wide">
+                                {{ project.description }}
+                            </p>
+                        </NuxtLink>
+                    </li>
+                </ul>
+
+                <ul class="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+                    <li v-for="site in secondaryProjects" :key="site.url" class="min-w-0">
+                        <NuxtLink
+                            :to="site.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="flex min-w-0 flex-col items-start gap-1.5 rounded-lg transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none"
+                        >
+                            <span
+                                class="text-highlighted max-w-full font-[Instrument_Serif] text-2xl leading-tight break-words sm:text-3xl"
+                            >
+                                {{ site.name }}
+                            </span>
+                            <span class="text-muted font-mono text-xs tracking-wide sm:text-sm">
+                                {{ site.category }}
+                            </span>
+                        </NuxtLink>
+                    </li>
+                </ul>
+            </Motion>
+
+            <USeparator v-if="careers.length || skills.length || statGames.length" decorative />
+
+            <Motion
+                v-if="careers.length"
+                as="section"
+                aria-labelledby="home-career-heading"
                 :initial="{ opacity: 0, y: 10 }"
                 :animate="{ opacity: 1, y: 0 }"
                 :transition="{ delay: 0.2 }"
-                class="flex w-full flex-col items-start gap-24"
-            >
-                <NuxtLink
-                    :to="app.urls.avatio.url"
-                    target="_blank"
-                    class="mx-3 flex flex-col items-start gap-3 transition-opacity hover:opacity-70"
-                >
-                    <div class="flex items-baseline gap-3">
-                        <span
-                            class="text-highlighted font-[Instrument_Serif] text-5xl [text-box:trim-both_cap_alphabetic]"
-                        >
-                            {{ app.urls.avatio.name }}
-                        </span>
-                        <p class="text-toned/85 font-mono text-sm font-light tracking-wide">
-                            {{ withoutProtocol(app.urls.avatio.url) }}
-                        </p>
-                    </div>
-
-                    <p class="text-muted text-sm tracking-wide">
-                        VR-SNS avatar setups sharing platform.
-                    </p>
-                </NuxtLink>
-
-                <NuxtLink
-                    :to="app.urls.liriaGraphics.url"
-                    target="_blank"
-                    class="mx-3 flex flex-col items-start gap-3 transition-opacity hover:opacity-70"
-                >
-                    <div class="flex items-baseline gap-4">
-                        <span
-                            class="text-highlighted font-[Geist] text-[2.7rem] font-bold tracking-tighter [text-box:trim-both_cap_alphabetic]"
-                        >
-                            Liria<span class="font-thin tracking-[-0.07em]">Graphics</span>
-                        </span>
-                        <p class="text-toned/85 font-mono text-sm font-light tracking-wide">
-                            {{ withoutProtocol(app.urls.liriaGraphics.url) }}
-                        </p>
-                    </div>
-
-                    <p class="text-muted text-sm tracking-wide">
-                        Digital assets store for VRChat avatars.<br />
-                        Available on BOOTH.
-                    </p>
-                </NuxtLink>
-
-                <div class="mx-3 grid w-full grid-cols-3 gap-2">
-                    <NuxtLink
-                        :to="app.urls.presocial.url"
-                        target="_blank"
-                        class="flex flex-col items-start gap-2 transition-opacity hover:opacity-70"
-                    >
-                        <span
-                            class="font-[Instrument_Serif] text-3xl [text-box:trim-both_cap_alphabetic]"
-                        >
-                            {{ app.urls.presocial.name }}
-                        </span>
-                        <p class="text-muted font-mono text-sm tracking-wide">
-                            {{ app.urls.presocial.category }}
-                        </p>
-                    </NuxtLink>
-
-                    <NuxtLink
-                        :to="app.urls.polarbearlab.url"
-                        target="_blank"
-                        class="flex flex-col items-start gap-2 transition-opacity hover:opacity-70"
-                    >
-                        <span
-                            class="font-[Instrument_Serif] text-3xl [text-box:trim-both_cap_alphabetic]"
-                        >
-                            {{ app.urls.polarbearlab.name }}
-                        </span>
-                        <p class="text-muted font-mono text-sm tracking-wide">
-                            {{ app.urls.polarbearlab.category }}
-                        </p>
-                    </NuxtLink>
-
-                    <NuxtLink
-                        :to="app.urls.liria.url"
-                        target="_blank"
-                        class="flex flex-col items-start gap-2 transition-opacity hover:opacity-70"
-                    >
-                        <span
-                            class="font-[Instrument_Serif] text-3xl [text-box:trim-both_cap_alphabetic]"
-                        >
-                            {{ app.urls.liria.name }}
-                        </span>
-                        <p class="text-muted font-mono text-sm tracking-wide">
-                            {{ app.urls.liria.category }}
-                        </p>
-                    </NuxtLink>
-                </div>
-            </Motion>
-
-            <USeparator decorative />
-
-            <Motion
-                v-if="data.careers.length"
-                as="section"
-                :initial="{ opacity: 0, y: 10 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.25 }"
                 class="flex flex-col gap-5"
             >
                 <h2
+                    id="home-career-heading"
                     class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
                 >
                     Career
                 </h2>
                 <ol class="border-default flex flex-col gap-4 border-s ps-4 sm:ps-5">
                     <li
-                        v-for="(career, index) in data.careers"
-                        :key="`career-${index}`"
+                        v-for="career in careers"
+                        :key="career.id"
                         class="flex flex-col items-start gap-1 tracking-wide"
                     >
                         <p class="text-muted font-mono text-xs text-nowrap tabular-nums sm:text-sm">
-                            {{ career.period }}
+                            {{ career.data.period }}
                         </p>
                         <p class="text-toned text-sm font-medium sm:text-base">
-                            {{ career.position }}
+                            {{ career.data.position }}
                             <span class="text-muted font-normal">at </span>
-                            <span class="text-highlighted font-medium">{{ career.company }}</span>
+                            <span class="text-highlighted font-medium">
+                                {{ career.data.company }}
+                            </span>
                         </p>
                     </li>
                 </ol>
             </Motion>
 
             <Motion
-                v-if="data.skills.length"
+                v-if="skills.length"
                 as="section"
+                aria-labelledby="home-skills-heading"
                 :initial="{ opacity: 0, y: 10 }"
                 :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.3 }"
+                :transition="{ delay: 0.24 }"
                 class="flex flex-col gap-5"
             >
                 <h2
+                    id="home-skills-heading"
                     class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
                 >
                     Skills
                 </h2>
-                <ol class="flex gap-4 pl-3">
-                    <UTooltip
-                        v-for="(skill, index) in data.skills"
-                        :key="`skill-${index}`"
-                        :text="skill.data.name"
-                        :delay-duration="200"
-                    >
-                        <li class="flex items-center gap-1">
-                            <Icon :name="skill.data.icon" size="24" class="text-toned" />
-                        </li>
-                    </UTooltip>
-                </ol>
+                <ul class="flex flex-wrap items-center gap-3.5">
+                    <li v-for="skill in skills" :key="skill.id" class="flex items-center">
+                        <UTooltip :text="skill.data.name" :delay-duration="200">
+                            <span class="inline-flex size-8 items-center justify-center">
+                                <Icon
+                                    :name="skill.data.icon"
+                                    size="24"
+                                    aria-hidden="true"
+                                    class="text-toned"
+                                />
+                                <span class="sr-only">{{ skill.data.name }}</span>
+                            </span>
+                        </UTooltip>
+                    </li>
+                </ul>
             </Motion>
 
             <Motion
                 v-if="statGames.length"
                 as="section"
+                aria-labelledby="home-game-stats-heading"
                 :initial="{ opacity: 0, y: 10 }"
                 :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.35 }"
+                :transition="{ delay: 0.28 }"
                 class="flex flex-col gap-5"
             >
                 <h2
+                    id="home-game-stats-heading"
                     class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
                 >
                     Game Stats

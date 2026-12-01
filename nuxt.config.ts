@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { isMainThread } from 'node:worker_threads'
 
 import { defineNuxtConfig } from 'nuxt/config'
@@ -18,6 +19,8 @@ const imagesDomain = isPreview ? baseURL : 'https://images.liry24.com'
 const igdbClientId = process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p'
 const title = 'Liry24'
 const diagnostics = process.env.NUXT_DIAGNOSTICS === '1'
+const isModelOrWasmAsset = (file: string | undefined) =>
+    Boolean(file && /\.(?:onnx|wasm)$/iu.test(file))
 let localAdmin = { origin: '', secret: '' }
 
 export default defineNuxtConfig({
@@ -82,12 +85,7 @@ export default defineNuxtConfig({
             databaseId: '227d818f-cd40-4fca-9710-b57273be94ca',
             previewDatabaseId: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
         },
-        blob: {
-            driver: 'cloudflare',
-            binding: 'STORAGE',
-            bucketName: 'liry24-com',
-            serve: { access: 'public', route: '/media' },
-        },
+        blob: { serve: { access: 'public', route: '/media' } },
         schedule: {
             providerOutput: process.env.LIRY24_DISABLE_CRON === 'true' ? false : 'nitro',
         },
@@ -139,9 +137,30 @@ export default defineNuxtConfig({
         transpile: ['@vite-hub/ui'],
     },
 
+    hooks: {
+        'build:manifest'(manifest) {
+            for (const entry of Object.values(manifest)) {
+                if (isModelOrWasmAsset(entry.file)) {
+                    entry.prefetch = false
+                    entry.preload = false
+                }
+                if (entry.assets?.length)
+                    entry.assets = entry.assets.filter((asset) => !isModelOrWasmAsset(asset))
+            }
+        },
+    },
+
     vite: {
+        resolve: {
+            alias: {
+                'onnxruntime-web/webgpu': fileURLToPath(
+                    new URL('./app/shims/ort-webgpu-disabled.ts', import.meta.url),
+                ),
+            },
+        },
         optimizeDeps: {
             noDiscovery: true,
+            exclude: ['img-auto-parallax', 'onnxruntime-web', 'onnxruntime-web/wasm'],
             include: [
                 '@unhead/schema-org/vue',
                 '@comark/vue',
@@ -247,6 +266,12 @@ export default defineNuxtConfig({
         },
     },
 
+    vue: {
+        compilerOptions: {
+            isCustomElement: (tag) => tag === 'img-auto-parallax',
+        },
+    },
+
     typescript: {
         tsConfig: {
             compilerOptions: {
@@ -310,7 +335,8 @@ export default defineNuxtConfig({
             },
             {
                 name: 'Instrument Serif',
-                weights: [100, 200, 300, 400, 500, 600, 700, 800, 900],
+                weights: [400],
+                styles: ['normal', 'italic'],
                 provider: 'google',
                 preload: true,
                 global: true,
@@ -395,11 +421,15 @@ export default defineNuxtConfig({
         a11y: { enabled: diagnostics },
         devtools: { timeline: { enabled: diagnostics } },
         vite: { warmupEntry: false },
-        runtimeConfig: { public: { siteUrl: '' } },
-        vitehub: { env: { server: developmentServerEnv }, logs: true },
+        image: { provider: 'none' },
+        runtimeConfig: { public: { siteUrl: '', imagesDomain: '' } },
+        vitehub: { blob: { driver: 'fs' }, env: { server: developmentServerEnv }, logs: true },
     },
 
     $production: {
+        vitehub: {
+            blob: { driver: 'cloudflare', binding: 'STORAGE', bucketName: 'liry24-com' },
+        },
         image: {
             provider: isPreview ? 'none' : 'cloudflare',
             cloudflare: { baseURL },

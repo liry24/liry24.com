@@ -24,44 +24,38 @@ const tabs = [
 const activeTab = computed(() =>
     tabs.find((tab) => (tab.to === '/' ? route.path === '/' : route.path.startsWith(tab.to))),
 )
-const titleHovered = ref(false)
-const originalTitle = computed(() => activeTab.value?.title ?? activeTab.value?.label ?? 'Liry24')
-const title = computed(() => (titleHovered.value ? 'back to home' : originalTitle.value))
-
-watch(
-    () => route.path,
-    () => {
-        titleHovered.value = false
-    },
-)
+const title = computed(() => activeTab.value?.title ?? activeTab.value?.label ?? 'Liry24')
+const showIgdbAttribution = computed(() => route.path === '/' || route.path.startsWith('/posts'))
 </script>
 
 <template>
-    <div class="flex flex-col items-start gap-16 lg:gap-24">
+    <div class="group/layout flex min-h-dvh flex-col">
         <MotionConfig
             :transition="{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }"
             reduced-motion="user"
         >
-            <div class="my-12 flex min-h-dvh w-full flex-col gap-12 px-8">
+            <div
+                class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-5 pt-8 pb-14 group-has-[[data-home-showcase]]/layout:mx-0 group-has-[[data-home-showcase]]/layout:max-w-none sm:gap-12 sm:px-8 sm:pt-10 lg:px-12 lg:pt-12"
+            >
                 <header
-                    class="flex w-full items-center justify-between gap-3 lg:flex-col lg:items-start"
+                    class="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between lg:flex-col lg:items-start group-has-[[data-home-showcase]]/layout:lg:w-[52%] group-has-[[data-home-showcase]]/layout:lg:max-w-3xl"
                 >
                     <NuxtLink
                         to="/"
-                        class="flex min-h-11 max-w-full items-center justify-center gap-2.5 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 sm:min-h-14 sm:gap-3"
+                        class="inline-flex min-h-11 max-w-full items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 sm:min-h-14"
                     >
                         <HyperText
                             :text="title"
                             :duration="450"
                             as="h1"
-                            class="text-highlighted font-[Instrument_Serif] text-7xl leading-none tracking-tight"
+                            class="text-highlighted font-[Instrument_Serif] text-5xl leading-none tracking-[-0.02em] sm:text-6xl lg:text-7xl"
                         />
                     </NuxtLink>
 
-                    <div class="flex items-center gap-1.5 sm:gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <nav
                             aria-label="Primary"
-                            class="text-muted flex items-center font-mono text-sm font-medium"
+                            class="text-muted flex flex-wrap items-center gap-1 font-mono text-sm font-medium sm:gap-1.5"
                         >
                             <NuxtLink
                                 v-for="tab in tabs"
@@ -70,7 +64,7 @@ watch(
                                 :aria-current="activeTab === tab ? 'page' : undefined"
                                 :class="
                                     cn(
-                                        'hover:text-highlighted rounded-md px-2 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
+                                        'hover:text-highlighted inline-flex min-h-8 items-center rounded-md px-2 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
                                         activeTab === tab && 'text-highlighted',
                                     )
                                 "
@@ -88,13 +82,30 @@ watch(
                 </main>
             </div>
 
-            <footer class="@container mb-8 flex w-full flex-col items-center gap-3 sm:mb-10">
-                <USeparator decorative />
-
+            <footer
+                class="mx-auto w-full max-w-6xl px-5 pb-8 group-has-[[data-home-showcase]]/layout:mx-0 group-has-[[data-home-showcase]]/layout:max-w-none sm:px-8 sm:pb-10 lg:px-12"
+            >
                 <div
-                    class="text-muted mt-6 flex w-full flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm sm:px-6"
+                    class="flex w-full flex-col gap-5 group-has-[[data-home-showcase]]/layout:lg:w-[52%] group-has-[[data-home-showcase]]/layout:lg:max-w-3xl"
                 >
-                    <p class="leading-none text-nowrap">{{ new Date().getFullYear() }} © Liry24</p>
+                    <USeparator decorative />
+
+                    <div
+                        class="text-muted flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm"
+                    >
+                        <NuxtLink
+                            v-if="showIgdbAttribution"
+                            to="https://www.igdb.com"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="hover:text-default inline-flex min-h-6 items-center text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+                        >
+                            Game data by IGDB
+                        </NuxtLink>
+                        <p class="ms-auto leading-none text-nowrap tabular-nums">
+                            {{ new Date().getFullYear() }} © Liry24
+                        </p>
+                    </div>
                 </div>
             </footer>
         </MotionConfig>

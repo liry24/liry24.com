@@ -12,12 +12,16 @@ import type {
     socialFieldsSchema,
     workFieldsSchema,
 } from '../utils/contentSchemas.js'
-import type { GameMentionData } from './games.js'
+import type { GameMentionData, GameStatsPage } from './games.js'
 
 export interface MediaReference {
     pathname: string
     contentType?: string
     size?: number
+}
+
+export interface ArtImageReference extends MediaReference {
+    depth?: MediaReference
 }
 
 export type ContentCollectionName = (typeof contentCollectionNames)[number]
@@ -54,6 +58,22 @@ type PortfolioDataMap = {
 export interface PortfolioItem<TName extends PortfolioCollectionName = PortfolioCollectionName> {
     id: string
     data: PortfolioDataMap[TName]
+}
+
+export interface PortfolioCollectionResponse<
+    TName extends PortfolioCollectionName = PortfolioCollectionName,
+> {
+    items: Array<PortfolioItem<TName>>
+    total: number
+}
+
+export interface HomePortfolioResponse {
+    arts: Array<PortfolioItem<'arts'>>
+    socials: Array<PortfolioItem<'socials'>>
+    careers: Array<PortfolioItem<'careers'>>
+    skills: Array<PortfolioItem<'skills'>>
+    gameStats: GameStatsPage
+    posts: PostCardsPage
 }
 
 export interface PostItem {
