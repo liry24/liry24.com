@@ -81,3 +81,9 @@ export type GamePeriod = {
     values: Array<GameValue>
     href?: string | null
 }
+
+export interface StatGameEntry {
+    id: string
+    data: GameStatsDisplay
+    periods: Array<GamePeriod>
+}

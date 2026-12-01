@@ -34,6 +34,7 @@ const navigation = [
             label: 'Back to site',
             icon: 'mingcute:arrow-left-line',
             to: '/',
+            prefetch: false,
         },
     ],
 ]

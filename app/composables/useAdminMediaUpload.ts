@@ -1,4 +1,4 @@
-export type AdminMediaFolder = 'posts' | 'works' | 'arts' | 'games' | 'uploads'
+export type AdminMediaFolder = 'posts' | 'works' | 'arts' | 'art-depths' | 'games' | 'uploads'
 
 export const useAdminMediaUpload = (folder: MaybeRefOrGetter<AdminMediaFolder>) => {
     const uploading = ref(false)

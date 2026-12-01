@@ -84,22 +84,108 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         },
     )
 
-    test('uploaded media can be downloaded without an admin session', async () => {
+    test.each([
+        ['arts', /^sample-[0-9a-f-]{36}\.png$/u],
+        ['art-depths', /^art-depths\/sample-[0-9a-f-]{36}\.png$/u],
+        ['posts', /^posts\/[0-9a-f-]{36}-sample\.png$/u],
+    ])(
+        'uploads to %s are stored under the expected key and served publicly',
+        async (folder, key) => {
+            const bytes = new Uint8Array(await readFile('tests/fixtures/accessibility-artwork.png'))
+            const form = new FormData()
+            form.append('file', new File([bytes], 'sample.png', { type: 'image/png' }))
+            form.append('folder', folder)
+            const upload = await fetch('/api/admin/media', {
+                method: 'POST',
+                ...(await multipartRequest(form, admin)),
+            })
+            expect(upload.status, await upload.clone().text()).toBe(200)
+            const { pathname } = z.object({ pathname: z.string() }).parse(await upload.json())
+            expect(pathname).toMatch(key)
+            const download = await fetch(
+                `/media/${pathname.split('/').map(encodeURIComponent).join('/')}`,
+            )
+            expect(download.status).toBe(200)
+            expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes)
+        },
+    )
+
+    test('art-depths upload rejects non-PNG files', async () => {
         const bytes = new Uint8Array(await readFile('tests/fixtures/accessibility-artwork.png'))
         const form = new FormData()
-        form.append('file', new File([bytes], 'sample.png', { type: 'image/png' }))
-        form.append('folder', 'posts')
+        form.append('file', new File([bytes], 'sample.jpg', { type: 'image/jpeg' }))
+        form.append('folder', 'art-depths')
         const upload = await fetch('/api/admin/media', {
             method: 'POST',
             ...(await multipartRequest(form, admin)),
         })
-        expect(upload.status, await upload.clone().text()).toBe(200)
-        const { pathname } = z.object({ pathname: z.string() }).parse(await upload.json())
-        const download = await fetch(
-            `/media/${pathname.split('/').map(encodeURIComponent).join('/')}`,
+        expect(upload.status).toBe(400)
+    })
+
+    test('GET /api/portfolio/home aggregates published portfolio data with depth maps and ETag 304', async () => {
+        const artSlug = 'built-home-depth-art'
+        const saveArt = await post(
+            '/_vitehub/forms/art',
+            {
+                data: {
+                    title: 'Built Home Depth Art',
+                    slug: artSlug,
+                    images: [
+                        {
+                            pathname: 'built-home-art.png',
+                            contentType: 'image/png',
+                            depth: {
+                                pathname: 'art-depths/built-home-art-depth.png',
+                                contentType: 'image/png',
+                            },
+                        },
+                    ],
+                },
+            },
+            admin,
         )
-        expect(download.status).toBe(200)
-        expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes)
+        expect(saveArt.status, await saveArt.clone().text()).toBe(201)
+        const publishArt = await post(
+            '/api/admin/content/publish',
+            { action: 'publish', collection: 'arts', id: artSlug },
+            admin,
+        )
+        expect(publishArt.status, await publishArt.clone().text()).toBe(200)
+
+        const homeRes = await fetch('/api/portfolio/home')
+        expect(homeRes.status).toBe(200)
+        const etag = homeRes.headers.get('etag')
+        expect(etag).toBeTruthy()
+        const payload = z
+            .object({
+                arts: z.array(
+                    z.object({
+                        id: z.string(),
+                        data: z.object({
+                            slug: z.string(),
+                            images: z.array(
+                                z.object({
+                                    pathname: z.string(),
+                                    depth: z.object({ pathname: z.string() }).optional(),
+                                }),
+                            ),
+                        }),
+                    }),
+                ),
+                socials: z.array(z.unknown()),
+                careers: z.array(z.unknown()),
+                skills: z.array(z.unknown()),
+                gameStats: z.object({ items: z.array(z.unknown()), games: z.array(z.unknown()) }),
+                posts: z.object({ items: z.array(z.unknown()), total: z.number() }),
+            })
+            .parse(await homeRes.json())
+        const art = payload.arts.find((entry) => entry.data.slug === artSlug)
+        expect(art?.data.images[0]?.depth?.pathname).toBe('art-depths/built-home-art-depth.png')
+
+        const notModified = await fetch('/api/portfolio/home', {
+            headers: { 'if-none-match': etag! },
+        })
+        expect(notModified.status).toBe(304)
     })
 
     test('publish and schedule keep drafts separate from the public article', async () => {

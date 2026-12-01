@@ -21,6 +21,7 @@ const errors = ref<Record<string, string>>({})
 const formError = ref('')
 const summary = useTemplateRef('summary')
 const stats = useTemplateRef('stats')
+const artFields = useTemplateRef('artFields')
 const manualSlug = ref(false)
 const hasSlug = computed(() => props.model !== 'careers' && props.model !== 'skills')
 const slugKey = computed(() => (props.model === 'gameStats' ? 'periodKey' : 'slug'))
@@ -116,6 +117,11 @@ async function save() {
     saving.value = true
     let failed: { message: string; fields?: Record<string, string> } | undefined
     try {
+        if (props.model === 'arts') {
+            await artFields.value?.waitForDepth()
+            if (data.value.images) payload.images = data.value.images
+        }
+
         const submission: EntryFormSubmission = { data: payload }
         if (props.item) submission.id = props.item.id
         if (gameConfig) submission.gameConfig = gameConfig
@@ -161,6 +167,7 @@ async function save() {
             />
             <AdminEntryArtFields
                 v-else-if="model === 'arts'"
+                ref="artFields"
                 v-model="data"
                 :errors="errors"
                 :busy="busy"

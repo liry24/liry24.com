@@ -8,7 +8,10 @@ const props = defineProps<{
     multiple?: boolean
     disabled?: boolean
 }>()
-const emit = defineEmits<{ busy: [busy: boolean] }>()
+const emit = defineEmits<{
+    busy: [busy: boolean]
+    uploaded: [entries: Array<{ file: File; media: MediaReference }>]
+}>()
 const { uploadImage } = useAdminMediaUpload(() => props.folder)
 const uploading = ref(false)
 const uploadError = ref('')
@@ -32,7 +35,7 @@ async function upload(files: Array<File>) {
     uploadError.value = ''
     selectionError.value = ''
     emit('busy', true)
-    const images: Array<MediaReference> = []
+    const entries: Array<{ file: File; media: MediaReference }> = []
     const errors: Array<string> = []
     let next = 0
     async function uploadNext() {
@@ -42,7 +45,8 @@ async function upload(files: Array<File>) {
             if (!file) continue
 
             try {
-                images[index] = await uploadImage(file)
+                const media = await uploadImage(file)
+                entries[index] = { file, media }
             } catch (error) {
                 errors[index] = `${file.name} (${adminErrorMessage(error, 'upload failed')})`
             }
@@ -50,9 +54,13 @@ async function upload(files: Array<File>) {
     }
     try {
         await Promise.all(Array.from({ length: Math.min(files.length, 3) }, uploadNext))
-        const uploaded = images.filter(Boolean)
-        const lastImage = uploaded.at(-1)
-        if (lastImage) model.value = props.multiple ? [...model.value, ...uploaded] : [lastImage]
+        const uploadedEntries = entries.filter(Boolean)
+        const uploadedMedia = uploadedEntries.map((entry) => entry.media)
+        const lastImage = uploadedMedia.at(-1)
+        if (lastImage) {
+            model.value = props.multiple ? [...model.value, ...uploadedMedia] : [lastImage]
+            emit('uploaded', uploadedEntries)
+        }
 
         const failed = errors.filter(Boolean)
         if (failed.length)
