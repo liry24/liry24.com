@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { motion } from 'motion-v'
+import { withoutProtocol } from 'ufo'
 
 import { LazyGameStatsViewer, LazyStacksModal } from '#components'
 
@@ -14,9 +14,10 @@ const modalGameStats = overlay.create(LazyGameStatsViewer)
 const arts = usePortfolioData('arts')
 const socials = usePortfolioData('socials')
 const careers = usePortfolioData('careers')
+const skills = usePortfolioData('skills')
 const gameStats = useFetch('/api/portfolio/gameStats')
-const posts = useFetch<PostCardsPage>('/api/posts/cards', { query: { limit: 10 } })
-await Promise.all([arts, socials, careers, gameStats, posts])
+const posts = useFetch<PostCardsPage>('/api/posts/cards', { query: { limit: 4 } })
+await Promise.all([arts, socials, careers, skills, gameStats, posts])
 provide(
     postGameMentionsKey,
     computed(() => posts.data.value?.games ?? {}),
@@ -26,6 +27,7 @@ const data = computed(() => ({
     arts: arts.data.value || [],
     socials: socials.data.value?.map((entry) => entry.data) || [],
     careers: careers.data.value?.map((entry) => entry.data) || [],
+    skills: skills.data.value || [],
     posts: posts.data.value?.items ?? [],
 }))
 
@@ -36,20 +38,6 @@ const statGames = computed(() =>
             .filter((period) => period.data.game === game.id)
             .map((period) => period.data),
     })),
-)
-
-const rotateArray = <T>(arr: Array<T>, n: number): Array<T> => {
-    const len = arr.length
-    if (len === 0) return arr
-
-    const shift = n % len
-
-    return [...arr.slice(-shift), ...arr.slice(0, -shift)]
-}
-
-const rotatedArts = computed(() => rotateArray(data.value.arts, 1))
-const marqueeRepeat = computed(() =>
-    Math.min(4, Math.max(2, Math.ceil(6 / Math.max(rotatedArts.value.length, 1)))),
 )
 
 useKeyCommand(modalStacks.open)
@@ -66,201 +54,194 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
 </script>
 
 <template>
-    <div v-if="data" class="flex flex-col gap-14 sm:gap-16">
-        <UMarquee
-            v-if="rotatedArts.length"
-            pause-on-hover
-            :repeat="marqueeRepeat"
-            :overlay="false"
-            :ui="{ content: 'gap-5 sm:gap-8 md:gap-10 lg:gap-12' }"
-            class="my-2 mask-x-from-88% mask-x-to-100% [--duration:42s]"
+    <div v-if="data" class="flex flex-col items-start gap-24">
+        <div
+            class="group relative z-1 h-156 w-full overflow-hidden object-cover p-8 pl-0 lg:fixed lg:inset-y-0 lg:right-0 lg:h-full lg:max-w-[43dvw]"
         >
-            <Motion
-                v-for="(art, index) in rotatedArts"
-                :key="art.id"
-                :initial="{ scale: 1.1, opacity: 0, filter: 'blur(20px)' }"
-                :animate="{ scale: 1, opacity: 1, filter: 'blur(0px)' }"
-                :transition="{ delay: 0.2 + index * 0.1 }"
-            >
-                <NuxtLink
-                    :to="`/arts?open=${art.data.slug}`"
-                    class="group bg-muted/50 ring-default/70 relative block overflow-hidden rounded-2xl ring-1 focus-visible:outline-2 focus-visible:outline-offset-4"
-                >
-                    <NuxtImg
-                        :src="mediaUrl(art.data.images[0])"
-                        :alt="art.data.title"
-                        :width="320"
-                        :height="320"
-                        format="webp"
-                        sizes="224px sm:256px md:288px lg:320px"
-                        decoding="async"
-                        :fetchpriority="index < 3 ? 'high' : undefined"
-                        :loading="index >= 4 ? 'lazy' : undefined"
-                        class="aspect-square size-56 object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100 sm:size-64 md:size-72 lg:size-80"
-                    />
-                    <div
-                        aria-hidden="true"
-                        class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-4 pt-10 pb-3.5 text-white opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
-                    >
-                        <span class="line-clamp-1 text-sm font-medium tracking-tight">
-                            {{ art.data.title }}
-                        </span>
-                    </div>
-                </NuxtLink>
-            </Motion>
-        </UMarquee>
-
-        <Motion
-            v-if="data.socials.length"
-            :initial="{ opacity: 0, y: 8 }"
-            :animate="{ opacity: 1, y: 0 }"
-            :transition="{ delay: 0.1 }"
-        >
-            <div
-                class="mx-auto flex max-w-2xl flex-wrap items-center justify-center gap-1.5 sm:gap-2"
-            >
-                <UButton
-                    v-for="(social, index) in data.socials"
-                    :key="`social-${index}`"
-                    :to="social.href"
-                    target="_blank"
-                    :icon="social.icon"
-                    :label="social.label"
-                    color="neutral"
-                    variant="ghost"
-                    class="gap-2"
+            <div class="size-full overflow-hidden rounded-2xl object-cover">
+                <NuxtImg
+                    src="https://images.liry24.com/telephones-PH-mY6.png"
+                    class="size-full scale-102 transition-transform group-hover:scale-100"
                 />
             </div>
-        </Motion>
+            <span
+                class="absolute right-6 bottom-6 font-[Instrument_Serif] text-2xl tracking-tighter opacity-0 shadow-xl transition-opacity [text-box:trim-both_cap_alphabetic] group-hover:opacity-100"
+            >
+                Art Name
+            </span>
+        </div>
 
-        <Motion
-            :initial="{ opacity: 0, y: 10 }"
-            :animate="{ opacity: 1, y: 0 }"
-            :transition="{ delay: 0.15 }"
-        >
-            <section class="flex w-full flex-col items-center gap-2">
+        <div class="flex w-full flex-col items-start gap-24 lg:max-w-[50dvw]">
+            <Motion
+                v-if="data.socials.length"
+                :initial="{ opacity: 0, y: 8 }"
+                :animate="{ opacity: 1, y: 0 }"
+                :transition="{ delay: 0.1 }"
+            >
                 <div
-                    class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 leading-none"
+                    class="mx-auto flex max-w-2xl flex-wrap items-center justify-center gap-1.5 sm:gap-2"
                 >
-                    <span class="inline-flex items-center gap-3">
-                        <Icon
-                            name="liria:liria"
-                            data-icon-ic="false"
-                            aria-hidden="true"
-                            class="text-toned size-8 shrink-0 sm:size-9 md:size-[42px]"
-                        />
-                        <h2
-                            class="text-highlighted ml-1 pt-0.5 text-3xl font-extrabold tracking-[-0.04em] sm:text-4xl md:text-5xl"
-                        >
-                            Liria
-                        </h2>
-                    </span>
-                    <p
-                        class="text-muted pt-0.5 text-3xl font-thin tracking-[-0.07em] before:content-['//'] sm:text-4xl md:text-5xl"
-                    >
-                        Creation Circle
-                    </p>
+                    <UButton
+                        v-for="(social, index) in data.socials"
+                        :key="`social-${index}`"
+                        :to="social.href"
+                        target="_blank"
+                        :icon="social.icon"
+                        :label="social.label"
+                        color="neutral"
+                        variant="ghost"
+                        class="text-toned gap-2"
+                    />
                 </div>
+            </Motion>
 
-                <div class="mt-4 flex items-center gap-2">
+            <Motion
+                as="section"
+                :initial="{ opacity: 0, y: 10 }"
+                :animate="{ opacity: 1, y: 0 }"
+                :transition="{ delay: 0.15 }"
+                class="flex w-full max-w-6xl flex-col gap-5 self-center"
+            >
+                <div class="flex items-center justify-between gap-4">
+                    <h2
+                        class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
+                    >
+                        Latest Posts
+                    </h2>
                     <UButton
-                        :to="app.liria.website"
-                        target="_blank"
-                        aria-label="Liria Website"
-                        icon="mingcute:world-2-fill"
+                        to="/posts"
+                        label="All posts"
+                        :trailing-icon="appConfig.ui.icons.arrowRight"
+                        variant="link"
                         color="neutral"
-                        variant="ghost"
-                    />
-                    <UButton
-                        :to="app.liria.x"
-                        target="_blank"
-                        aria-label="Liria X"
-                        icon="mingcute:social-x-fill"
-                        color="neutral"
-                        variant="ghost"
-                    />
-                    <UButton
-                        :to="app.liria.github"
-                        target="_blank"
-                        aria-label="Liria GitHub"
-                        icon="mingcute:github-fill"
-                        color="neutral"
-                        variant="ghost"
+                        size="sm"
+                        class="p-0 font-mono text-xs"
                     />
                 </div>
 
-                <div class="grid w-full max-w-6xl grid-cols-1 gap-6 md:grid-cols-2">
-                    <NuxtLink
-                        :to="app.liria.liriaGraphics"
-                        target="_blank"
-                        class="group relative flex size-full flex-col items-center justify-center gap-4 rounded-xl p-10 font-[Geist] focus-visible:outline-2 focus-visible:outline-offset-4"
-                    >
-                        <NuxtImg
-                            src="/graphics-ss.webp"
-                            alt=""
-                            width="1075"
-                            height="957"
-                            loading="lazy"
-                            decoding="async"
-                            class="pointer-events-none absolute inset-0 size-full overflow-clip mask-x-from-60% mask-x-to-90% object-cover object-[0%_10%] opacity-10 transition-opacity group-hover:opacity-30 motion-reduce:transition-none"
-                        />
+                <PostCardGrid :posts="data.posts" />
+            </Motion>
 
-                        <span class="z-1 text-4xl font-extrabold tracking-tight sm:text-5xl">
-                            Liria<span class="font-thin tracking-[-0.07em]">Graphics</span>
-                        </span>
+            <USeparator decorative />
 
-                        <p class="text-toned z-1 text-center">
-                            Digital Assets Store for VRChat Avatars. Available on BOOTH.
-                        </p>
-                    </NuxtLink>
-
-                    <NuxtLink
-                        :to="app.liria.avatio"
-                        target="_blank"
-                        class="group relative flex size-full flex-col items-center justify-center gap-4 rounded-xl p-10 focus-visible:outline-2 focus-visible:outline-offset-4"
-                    >
-                        <div
-                            aria-hidden="true"
-                            class="pointer-events-none absolute inset-0 size-full overflow-clip bg-[url('/avatio-ss-light.webp')] mask-x-from-60% mask-x-to-90% bg-cover bg-[0%_10%] opacity-10 transition-opacity group-hover:opacity-30 motion-reduce:transition-none dark:bg-[url('/avatio-ss-dark.webp')]"
-                        />
-
-                        <span class="z-1 text-4xl font-extrabold tracking-tight sm:text-5xl">
-                            Avatio
-                        </span>
-
-                        <p class="text-toned z-1 text-center">
-                            VR-SNS Avatar Setups Sharing Platform.
-                        </p>
-                    </NuxtLink>
-                </div>
-            </section>
-        </Motion>
-
-        <USeparator decorative class="mx-auto max-w-xs" />
-
-        <div
-            class="grid w-full max-w-6xl grid-cols-1 items-start gap-x-16 gap-y-14 self-center lg:grid-cols-2"
-        >
             <Motion
                 as="section"
                 :initial="{ opacity: 0, y: 10 }"
                 :animate="{ opacity: 1, y: 0 }"
                 :transition="{ delay: 0.2 }"
+                class="flex w-full flex-col items-start gap-24"
+            >
+                <NuxtLink
+                    :to="app.urls.avatio.url"
+                    target="_blank"
+                    class="mx-3 flex flex-col items-start gap-3 transition-opacity hover:opacity-70"
+                >
+                    <div class="flex items-baseline gap-3">
+                        <span
+                            class="text-highlighted font-[Instrument_Serif] text-5xl [text-box:trim-both_cap_alphabetic]"
+                        >
+                            {{ app.urls.avatio.name }}
+                        </span>
+                        <p class="text-toned/85 font-mono text-sm font-light tracking-wide">
+                            {{ withoutProtocol(app.urls.avatio.url) }}
+                        </p>
+                    </div>
+
+                    <p class="text-muted text-sm tracking-wide">
+                        VR-SNS avatar setups sharing platform.
+                    </p>
+                </NuxtLink>
+
+                <NuxtLink
+                    :to="app.urls.liriaGraphics.url"
+                    target="_blank"
+                    class="mx-3 flex flex-col items-start gap-3 transition-opacity hover:opacity-70"
+                >
+                    <div class="flex items-baseline gap-4">
+                        <span
+                            class="text-highlighted font-[Geist] text-[2.7rem] font-bold tracking-tighter [text-box:trim-both_cap_alphabetic]"
+                        >
+                            Liria<span class="font-thin tracking-[-0.07em]">Graphics</span>
+                        </span>
+                        <p class="text-toned/85 font-mono text-sm font-light tracking-wide">
+                            {{ withoutProtocol(app.urls.liriaGraphics.url) }}
+                        </p>
+                    </div>
+
+                    <p class="text-muted text-sm tracking-wide">
+                        Digital assets store for VRChat avatars.<br />
+                        Available on BOOTH.
+                    </p>
+                </NuxtLink>
+
+                <div class="mx-3 grid w-full grid-cols-3 gap-2">
+                    <NuxtLink
+                        :to="app.urls.presocial.url"
+                        target="_blank"
+                        class="flex flex-col items-start gap-2 transition-opacity hover:opacity-70"
+                    >
+                        <span
+                            class="font-[Instrument_Serif] text-3xl [text-box:trim-both_cap_alphabetic]"
+                        >
+                            {{ app.urls.presocial.name }}
+                        </span>
+                        <p class="text-muted font-mono text-sm tracking-wide">
+                            {{ app.urls.presocial.category }}
+                        </p>
+                    </NuxtLink>
+
+                    <NuxtLink
+                        :to="app.urls.polarbearlab.url"
+                        target="_blank"
+                        class="flex flex-col items-start gap-2 transition-opacity hover:opacity-70"
+                    >
+                        <span
+                            class="font-[Instrument_Serif] text-3xl [text-box:trim-both_cap_alphabetic]"
+                        >
+                            {{ app.urls.polarbearlab.name }}
+                        </span>
+                        <p class="text-muted font-mono text-sm tracking-wide">
+                            {{ app.urls.polarbearlab.category }}
+                        </p>
+                    </NuxtLink>
+
+                    <NuxtLink
+                        :to="app.urls.liria.url"
+                        target="_blank"
+                        class="flex flex-col items-start gap-2 transition-opacity hover:opacity-70"
+                    >
+                        <span
+                            class="font-[Instrument_Serif] text-3xl [text-box:trim-both_cap_alphabetic]"
+                        >
+                            {{ app.urls.liria.name }}
+                        </span>
+                        <p class="text-muted font-mono text-sm tracking-wide">
+                            {{ app.urls.liria.category }}
+                        </p>
+                    </NuxtLink>
+                </div>
+            </Motion>
+
+            <USeparator decorative />
+
+            <Motion
+                v-if="data.careers.length"
+                as="section"
+                :initial="{ opacity: 0, y: 10 }"
+                :animate="{ opacity: 1, y: 0 }"
+                :transition="{ delay: 0.25 }"
                 class="flex flex-col gap-5"
             >
                 <h2
-                    class="text-muted before:text-dimmed font-mono text-sm leading-none text-nowrap before:content-['//_']"
+                    class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
                 >
                     Career
                 </h2>
-                <ol
-                    v-if="data.careers.length"
-                    class="border-default flex flex-col gap-4 border-s ps-4 sm:ps-5"
-                >
+                <ol class="border-default flex flex-col gap-4 border-s ps-4 sm:ps-5">
                     <li
                         v-for="(career, index) in data.careers"
                         :key="`career-${index}`"
-                        class="flex flex-col items-start gap-1"
+                        class="flex flex-col items-start gap-1 tracking-wide"
                     >
                         <p class="text-muted font-mono text-xs text-nowrap tabular-nums sm:text-sm">
                             {{ career.period }}
@@ -268,26 +249,54 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
                         <p class="text-toned text-sm font-medium sm:text-base">
                             {{ career.position }}
                             <span class="text-muted font-normal">at </span>
-                            <span class="text-highlighted font-semibold">{{ career.company }}</span>
+                            <span class="text-highlighted font-medium">{{ career.company }}</span>
                         </p>
                     </li>
                 </ol>
             </Motion>
 
             <Motion
+                v-if="data.skills.length"
                 as="section"
                 :initial="{ opacity: 0, y: 10 }"
                 :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.22 }"
+                :transition="{ delay: 0.3 }"
                 class="flex flex-col gap-5"
             >
                 <h2
-                    class="text-muted before:text-dimmed font-mono text-sm leading-none text-nowrap before:content-['//_']"
+                    class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
+                >
+                    Skills
+                </h2>
+                <ol class="flex gap-4 pl-3">
+                    <UTooltip
+                        v-for="(skill, index) in data.skills"
+                        :key="`skill-${index}`"
+                        :text="skill.data.name"
+                        :delay-duration="200"
+                    >
+                        <li class="flex items-center gap-1">
+                            <Icon :name="skill.data.icon" size="24" class="text-toned" />
+                        </li>
+                    </UTooltip>
+                </ol>
+            </Motion>
+
+            <Motion
+                v-if="statGames.length"
+                as="section"
+                :initial="{ opacity: 0, y: 10 }"
+                :animate="{ opacity: 1, y: 0 }"
+                :transition="{ delay: 0.35 }"
+                class="flex flex-col gap-5"
+            >
+                <h2
+                    class="text-muted before:text-dimmed font-mono text-sm leading-none tracking-wider text-nowrap before:content-['//_']"
                 >
                     Game Stats
                 </h2>
 
-                <div class="grid gap-3">
+                <div class="flex flex-wrap items-center gap-2">
                     <GameStats
                         v-for="game in statGames"
                         :key="game.id"
@@ -297,34 +306,5 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
                 </div>
             </Motion>
         </div>
-
-        <USeparator decorative class="mx-auto max-w-xs" />
-
-        <Motion
-            as="section"
-            :initial="{ opacity: 0, y: 10 }"
-            :animate="{ opacity: 1, y: 0 }"
-            :transition="{ delay: 0.25 }"
-            class="flex w-full max-w-6xl flex-col gap-5 self-center"
-        >
-            <div class="flex items-center justify-between gap-4">
-                <h2
-                    class="text-muted before:text-dimmed font-mono text-sm leading-none text-nowrap before:content-['//_']"
-                >
-                    Latest Posts
-                </h2>
-                <UButton
-                    to="/posts"
-                    label="All posts"
-                    :trailing-icon="appConfig.ui.icons.arrowRight"
-                    variant="link"
-                    color="neutral"
-                    size="sm"
-                    class="p-0 font-mono text-xs"
-                />
-            </div>
-
-            <PostCardGrid :posts="data.posts" />
-        </Motion>
     </div>
 </template>

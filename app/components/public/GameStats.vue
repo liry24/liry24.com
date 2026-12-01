@@ -30,7 +30,7 @@ const openViewer = () => {
     <button
         type="button"
         aria-haspopup="dialog"
-        class="hover:bg-muted/40 mx-auto flex cursor-pointer flex-wrap items-center justify-center gap-1 rounded-xl px-6 py-3 font-[Geist] text-2xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none"
+        class="hover:bg-muted/40 flex cursor-pointer items-center justify-center gap-1 rounded-xl px-4 py-2 font-[Geist] text-2xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none"
         @click="openViewer"
     >
         <span class="font-bold tracking-tight [text-box:trim-both_cap_alphabetic]">

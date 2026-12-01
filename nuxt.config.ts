@@ -308,6 +308,13 @@ export default defineNuxtConfig({
                 preload: true,
                 global: true,
             },
+            {
+                name: 'Instrument Serif',
+                weights: [100, 200, 300, 400, 500, 600, 700, 800, 900],
+                provider: 'google',
+                preload: true,
+                global: true,
+            },
         ],
     },
 

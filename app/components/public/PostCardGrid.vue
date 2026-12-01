@@ -1,38 +1,29 @@
 <script setup lang="ts">
-const { posts, linkEntireCard } = defineProps<{
-    posts: Array<PostCard>
-    linkEntireCard?: boolean
-}>()
+const { posts } = defineProps<{ posts: Array<PostCard> }>()
 </script>
 
 <template>
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
-        <span v-if="linkEntireCard" id="post-link-purpose" hidden>(article)</span>
+        <span id="post-link-purpose" hidden>(article)</span>
 
         <article
             v-for="post in posts"
             :key="post.slug"
-            class="hover:border-default hover:bg-muted/60 flex h-full flex-col justify-between gap-3 rounded-2xl border border-transparent p-5 transition-[background-color,border-color] duration-200 ease-out motion-reduce:transition-none sm:p-6"
-            :class="{ 'post-card pointer-events-none relative isolate': linkEntireCard }"
+            class="post-card hover:border-default hover:bg-muted/60 pointer-events-none relative isolate flex h-full flex-col justify-between gap-3 rounded-2xl border border-transparent p-5 transition-[background-color,border-color] duration-200 ease-out motion-reduce:transition-none sm:p-6"
         >
             <NuxtLink
-                v-if="linkEntireCard"
                 :to="`/posts/${post.slug}`"
                 :aria-labelledby="`post-title-${post.slug} post-link-purpose`"
                 class="absolute inset-0 -z-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2"
             />
 
             <div class="flex flex-col gap-2.5">
-                <component
-                    :is="linkEntireCard ? 'h2' : 'h3'"
-                    :id="linkEntireCard ? `post-title-${post.slug}` : undefined"
+                <h2
+                    :id="`post-title-${post.slug}`"
                     class="text-highlighted line-clamp-2 text-xl font-bold tracking-tight sm:text-2xl"
                 >
-                    <PostTitle
-                        :title="post.title"
-                        :to="linkEntireCard ? undefined : `/posts/${post.slug}`"
-                    />
-                </component>
+                    <PostTitle :title="post.title" />
+                </h2>
 
                 <MarkdownDocument
                     v-if="post.excerpt.nodes.length"
@@ -47,14 +38,14 @@ const { posts, linkEntireCard } = defineProps<{
                     :datetime="post.date"
                     date-style="short"
                     time-style="short"
-                    class="text-muted font-mono text-xs leading-none text-nowrap tabular-nums sm:text-sm"
+                    class="text-muted mr-1 font-mono text-xs leading-none text-nowrap tabular-nums"
                 />
                 <span
                     v-for="(tag, index) in post.tags.filter((tag) => tag !== null)"
                     :key="`tag-${index}`"
-                    class="text-muted font-mono text-xs"
+                    class="text-muted before:text-muted/70 font-mono text-xs before:mr-0.5 before:content-['#']"
                 >
-                    #{{ tag }}
+                    {{ tag }}
                 </span>
             </div>
         </article>

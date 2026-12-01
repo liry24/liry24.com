@@ -1,11 +1,31 @@
 export default defineAppConfig({
     app: {
-        liria: {
-            website: 'https://liria.me',
-            x: 'https://x.com/liria_24',
-            github: 'https://github.com/liria24',
-            liriaGraphics: 'https://eicosapenta.booth.pm',
-            avatio: 'https://avatio.me',
+        urls: {
+            liriaGraphics: {
+                name: 'LiriaGraphics',
+                category: 'website',
+                url: 'https://eicosapenta.booth.pm',
+            },
+            avatio: {
+                name: 'Avatio',
+                category: 'website',
+                url: 'https://avatio.me',
+            },
+            presocial: {
+                name: 'Presocial',
+                category: 'website',
+                url: 'https://presocial.liria.me',
+            },
+            polarbearlab: {
+                name: 'polarbearlab.com',
+                category: 'website',
+                url: 'https://polarbearlab.com',
+            },
+            liria: {
+                name: 'liria.me',
+                category: 'website',
+                url: 'https://liria.me',
+            },
         },
     },
     ui: {
