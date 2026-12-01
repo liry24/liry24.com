@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isMainThread } from 'node:worker_threads'
 
 import { defineNuxtConfig } from 'nuxt/config'
 import { parseURL } from 'ufo'
@@ -368,8 +369,19 @@ export default defineNuxtConfig({
                 }
                 localAdmin = { origin: '', secret: '' }
             },
-            'nitro:build:before'(nitro) {
+            async 'nitro:build:before'(nitro) {
                 nitro.options.runtimeConfig.localAdmin = localAdmin
+
+                if (
+                    nitro.options.dev &&
+                    process.platform === 'win32' &&
+                    process.arch === 'x64' &&
+                    isMainThread &&
+                    !process.versions.bun
+                ) {
+                    // Keep libSQL loaded while Nitro replaces its worker threads.
+                    await import('libsql')
+                }
             },
         },
         modules: diagnostics ? ['@nuxt/hints'] : [],
