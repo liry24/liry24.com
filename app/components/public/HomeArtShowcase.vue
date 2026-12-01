@@ -79,7 +79,7 @@ const shouldAutoRotate = computed(
         reducedMotion.value !== 'reduce',
 )
 
-const { pause, resume } = useIntervalFn(nextSlide, 6500, { immediate: false })
+const { pause, resume } = useIntervalFn(nextSlide, 1000, { immediate: false })
 
 watch(
     shouldAutoRotate,
@@ -118,11 +118,11 @@ watch(
         v-if="currentSlide"
         data-home-showcase
         aria-label="Featured artworks"
-        class="w-full lg:fixed lg:inset-y-0 lg:right-0 lg:z-10 lg:h-dvh lg:w-[44dvw] lg:max-w-[46rem] lg:p-6 xl:p-8"
+        class="w-full lg:fixed lg:inset-y-0 lg:right-0 lg:z-10 lg:h-dvh lg:w-[44dvw] lg:max-w-184 lg:p-6 xl:p-8"
     >
         <figure
             ref="figureRef"
-            class="bg-muted/50 ring-default/70 relative aspect-[4/5] max-h-[30rem] w-full overflow-hidden rounded-2xl ring-1 sm:aspect-[16/10] sm:max-h-[28rem] lg:aspect-auto lg:h-full lg:max-h-none"
+            class="bg-muted/50 ring-default/70 relative aspect-4/5 max-h-120 w-full overflow-hidden rounded-2xl ring-1 sm:aspect-16/10 sm:max-h-112 lg:aspect-auto lg:h-full lg:max-h-none"
             @mouseenter="hovered = true"
             @mouseleave="hovered = false"
         >
@@ -145,7 +145,7 @@ watch(
             </Transition>
 
             <figcaption
-                class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-4 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-5 pt-16 pb-4 text-white sm:px-6 sm:pb-5"
+                class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-4 bg-linear-to-t from-black/80 via-black/35 to-transparent px-5 pt-16 pb-4 text-white sm:px-6 sm:pb-5"
             >
                 <NuxtLink
                     :to="`/arts?open=${encodeURIComponent(currentSlide.slug)}`"

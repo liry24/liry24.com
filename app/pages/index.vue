@@ -153,7 +153,7 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
                             class="flex min-w-0 flex-col items-start gap-1.5 rounded-lg transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none"
                         >
                             <span
-                                class="text-highlighted max-w-full font-[Instrument_Serif] text-2xl leading-tight break-words sm:text-3xl"
+                                class="text-highlighted max-w-full font-[Instrument_Serif] text-2xl leading-tight wrap-break-word sm:text-3xl"
                             >
                                 {{ site.name }}
                             </span>

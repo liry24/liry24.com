@@ -149,7 +149,7 @@ const copyShareLink = () => {
                         class="bg-muted/45 border-default flex flex-row items-center gap-4 border-b p-4 sm:gap-5 sm:p-6 lg:flex-col lg:items-stretch lg:overflow-y-auto lg:border-e lg:border-b-0 dark:bg-neutral-950/60"
                     >
                         <div
-                            class="bg-muted ring-default/70 relative aspect-[3/4] w-24 shrink-0 overflow-hidden rounded-xl shadow-md ring-1 sm:w-28 lg:mx-auto lg:w-full lg:max-w-56"
+                            class="bg-muted ring-default/70 relative aspect-3/4 w-24 shrink-0 overflow-hidden rounded-xl shadow-md ring-1 sm:w-28 lg:mx-auto lg:w-full lg:max-w-56"
                         >
                             <img
                                 v-if="coverSrc"
@@ -160,7 +160,7 @@ const copyShareLink = () => {
                             />
                             <div
                                 v-else
-                                class="from-muted to-elevated/60 flex size-full flex-col items-center justify-center gap-2 bg-gradient-to-b p-4 text-center"
+                                class="from-muted to-elevated/60 flex size-full flex-col items-center justify-center gap-2 bg-linear-to-b p-4 text-center"
                             >
                                 <img
                                     v-if="iconSrc"

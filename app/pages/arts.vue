@@ -53,7 +53,7 @@ defineOgImage('Home.takumi', { title: 'Liry24', subpath: 'arts' }, { width: 1200
 
                     <div
                         aria-hidden="true"
-                        class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-4 pt-14 pb-4 text-white opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+                        class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-linear-to-t from-black/80 via-black/35 to-transparent px-4 pt-14 pb-4 text-white opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
                     >
                         <span
                             class="line-clamp-2 text-base leading-snug font-semibold tracking-tight sm:text-lg"
