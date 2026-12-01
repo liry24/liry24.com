@@ -8,6 +8,7 @@ if (!Object.hasOwn(portfolioCollectionMeta, modelParam))
 const model = modelParam as PortfolioCollectionName
 const meta = portfolioCollectionMeta[model]
 const showInternalId = model !== 'careers' && model !== 'skills'
+const showItemIcon = model === 'socials' || model === 'skills'
 
 const { data, pending, error, refresh } = await useFetch(`/api/admin/content/${model}`, {
     key: `admin-model:${model}`,
@@ -183,6 +184,12 @@ useHead({ title: meta.title })
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-2">
+                                    <Icon
+                                        v-if="showItemIcon && 'icon' in item.data && item.data.icon"
+                                        :name="item.data.icon"
+                                        class="text-muted size-4 shrink-0"
+                                        aria-hidden="true"
+                                    />
                                     <span class="font-medium">{{ itemLabel(item) }}</span>
                                     <UBadge
                                         v-if="item.status?.state"
