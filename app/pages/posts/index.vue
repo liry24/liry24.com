@@ -26,7 +26,7 @@ watch(
 )
 
 useSeoMeta({ title: 'Posts', description: 'Blog posts by Liry24.' })
-defineOgImage('Home.takumi', { title: 'Liry24', subpath: 'posts' }, { width: 1200, height: 630 })
+defineOgImage('Public.takumi', { title: 'Posts' }, { width: 1200, height: 630 })
 </script>
 
 <template>
