@@ -21,7 +21,7 @@ test('generates same-origin responsive srcset and sizes with scale-down height c
         'https://liry24.com',
     )
 
-    expect(calls).toHaveLength(4)
+    expect(calls).toHaveLength(5)
     for (const call of calls) {
         expect(call.src).toBe('https://images.liry24.com/artwork/sample.png')
         expect(call.modifiers).toMatchObject({
@@ -35,13 +35,14 @@ test('generates same-origin responsive srcset and sizes with scale-down height c
     expect(resolved.src).toBe(
         'https://liry24.com/cdn-cgi/image/w=1080,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png',
     )
-    expect(resolved.sizes).toBe('(max-width: 1023px) 100vw, min(44vw, 736px)')
+    expect(resolved.sizes).toBe('(max-width: 1023px) 100vw, min(46vw, 1031px)')
     expect(resolved.srcset).toBe(
         [
             'https://liry24.com/cdn-cgi/image/w=480,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 480w',
             'https://liry24.com/cdn-cgi/image/w=768,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 768w',
             'https://liry24.com/cdn-cgi/image/w=1080,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 1080w',
             'https://liry24.com/cdn-cgi/image/w=1440,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 1440w',
+            'https://liry24.com/cdn-cgi/image/w=1920,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 1920w',
         ].join(', '),
     )
 })
@@ -86,7 +87,67 @@ test('falls back to sameOriginMediaUrl when resolved URLs are cross-origin, and 
     expect(relativeResolved.src).toBe(
         '/cdn-cgi/image/w=1080,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png',
     )
-    expect(relativeResolved.sizes).toBe('(max-width: 1023px) 100vw, min(44vw, 736px)')
+    expect(relativeResolved.sizes).toBe('(max-width: 1023px) 100vw, min(46vw, 1031px)')
     expect(relativeResolved.srcset).toContain('480w')
-    expect(relativeResolved.srcset).toContain('1440w')
+    expect(relativeResolved.srcset).toContain('1920w')
+})
+
+test('canAutoRotateShowcase pauses while loading or when interrupted and resumes after error fallback', () => {
+    const base = {
+        slideCount: 3,
+        slideLoadState: 'loaded' as ShowcaseSlideLoadState,
+        hovered: false,
+        focused: false,
+        manuallyPaused: false,
+        documentHidden: false,
+        reducedMotion: false,
+    }
+
+    expect(canAutoRotateShowcase(base)).toBe(true)
+    expect(canAutoRotateShowcase({ ...base, slideLoadState: 'error' })).toBe(true)
+    expect(canAutoRotateShowcase({ ...base, slideLoadState: 'loading' })).toBe(false)
+    expect(canAutoRotateShowcase({ ...base, slideCount: 1 })).toBe(false)
+    expect(canAutoRotateShowcase({ ...base, hovered: true })).toBe(false)
+    expect(canAutoRotateShowcase({ ...base, focused: true })).toBe(false)
+    expect(canAutoRotateShowcase({ ...base, manuallyPaused: true })).toBe(false)
+    expect(canAutoRotateShowcase({ ...base, documentHidden: true })).toBe(false)
+    expect(canAutoRotateShowcase({ ...base, reducedMotion: true })).toBe(false)
+})
+
+test('advanceShowcaseTimer tracks progress, clamps negative deltas, and resets on slide transition', () => {
+    expect(advanceShowcaseTimer(0, 1250, 5000)).toEqual({
+        elapsedMs: 1250,
+        progress: 0.25,
+        shouldAdvance: false,
+    })
+
+    expect(advanceShowcaseTimer(1250, 2500, 5000)).toEqual({
+        elapsedMs: 3750,
+        progress: 0.75,
+        shouldAdvance: false,
+    })
+
+    expect(advanceShowcaseTimer(4500, 500, 5000)).toEqual({
+        elapsedMs: 0,
+        progress: 0,
+        shouldAdvance: true,
+    })
+
+    expect(advanceShowcaseTimer(4500, 900, 5000)).toEqual({
+        elapsedMs: 0,
+        progress: 0,
+        shouldAdvance: true,
+    })
+
+    expect(advanceShowcaseTimer(-100, -50, 5000)).toEqual({
+        elapsedMs: 0,
+        progress: 0,
+        shouldAdvance: false,
+    })
+
+    expect(advanceShowcaseTimer(100, 50, 0)).toEqual({
+        elapsedMs: 0,
+        progress: 0,
+        shouldAdvance: false,
+    })
 })

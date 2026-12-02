@@ -36,7 +36,7 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
 
         <div
             class="flex w-full flex-col gap-14 sm:gap-16 lg:gap-20"
-            :class="arts.length ? 'lg:w-[52%] lg:max-w-3xl' : 'max-w-4xl'"
+            :class="arts.length ? 'lg:w-1/2' : 'max-w-4xl'"
         >
             <Motion
                 v-if="socials.length"

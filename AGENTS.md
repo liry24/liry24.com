@@ -24,6 +24,7 @@
 
 ## Deployment, Previews & patches
 
+- **Cloudflare CLI**: Use `cf` by default for Cloudflare inspections and changes. Use Wrangler when `cf` cannot perform the operation or when a repository check specifically validates the Nitro-generated Wrangler configuration.
 - **Nitro-generated Wrangler config**: `nuxt.config.ts` emits `.output/server/wrangler.json` (and `.wrangler/deploy/config.json`) with production bindings (`DB` `227d818f-cd40-4fca-9710-b57273be94ca`, `STORAGE` `liry24-com`, route `liry24.com` production-only with `previews_enabled` omitted so `*.liry24.com` never intercepts `sso.liry24.com`, `memo.liry24.com`, or `images.liry24.com`) and Method B `previews` (`APP_ENV: 'dev'`, `NUXT_PUBLIC_SITE_URL: 'https://dev-liry24-com.liry.workers.dev'`, `NUXT_PUBLIC_IMAGES_DOMAIN: 'https://dev-liry24-com.liry.workers.dev'`, D1 `liry24-com-dev` `3c7c6179-12d0-4108-9eea-b3e20d394cef`, R2 `liry24-com-dev-storage`).
 - **Root patches (`patchedDependencies`)**: Keep `patches/@vite-hub%2Fauth@0.6.1.patch`, `patches/@vite-hub%2Fdatabase@0.6.1.patch`, `patches/better-auth@1.7.29.patch`, and `patches/better-call@1.4.6.patch` (re-verify `tests/auth.test.ts` rate-limit counter bounding and Drizzle v1 `relations-v2` joins on every upgrade).
 - **Production freeze**: Never modify `main`, production D1 (`227d818f-cd40-4fca-9710-b57273be94ca`), production R2 (`liry24-com`), or Cloudflare Workers Builds `production_settings` without explicit user approval after `https://dev-liry24-com.liry.workers.dev` verification.
@@ -35,3 +36,7 @@
 - Put app tests that rely on auto-imports in `tests/nuxt/`. `@nuxt/test-utils` applies the fixture's Nuxt transform there and supports `mockNuxtImport`. Node tests load their dependencies directly and use explicit imports.
 - Optional Nuxt diagnostics: `bun run check:doctor`. Use `--changed` for local edits or `--since origin/dev` for branch changes.
 - Built Worker checks (always run `bun run build` after `server/` edits first): `bun x wrangler deploy --dry-run --config .output/server/wrangler.json` and `LIRY24_TEST_BUILT_WORKER=true bun x vitest run tests/worker/` (always via Node/Vitest, never `bun test`).
+
+## Dependency updates
+
+- Follow the [update-bun-dependencies skill](skills/update-bun-dependencies/SKILL.md) when updating packages or migrating their usage.

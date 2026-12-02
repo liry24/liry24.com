@@ -1,7 +1,7 @@
 export const HOME_ART_SHOWCASE_INTERVAL_MS = 5000
-export const HOME_ART_SHOWCASE_WIDTHS = [480, 768, 1080, 1440] as const
+export const HOME_ART_SHOWCASE_WIDTHS = [480, 768, 1080, 1440, 1920] as const
 export const HOME_ART_SHOWCASE_MAX_HEIGHT = 2048
-export const HOME_ART_SHOWCASE_SIZES = '(max-width: 1023px) 100vw, min(44vw, 736px)'
+export const HOME_ART_SHOWCASE_SIZES = '(max-width: 1023px) 100vw, min(46vw, 1031px)'
 
 export type ShowcaseImageModifiers = {
     width: number
@@ -15,6 +15,55 @@ export interface ResolvedShowcaseImage {
     src: string
     srcset?: string
     sizes?: string
+}
+
+export type ShowcaseSlideLoadState = 'loading' | 'loaded' | 'error'
+
+export interface ShowcaseAutoRotateInput {
+    slideCount: number
+    slideLoadState: ShowcaseSlideLoadState
+    hovered: boolean
+    focused: boolean
+    manuallyPaused: boolean
+    documentHidden: boolean
+    reducedMotion: boolean
+}
+
+export interface ShowcaseTimerStep {
+    elapsedMs: number
+    progress: number
+    shouldAdvance: boolean
+}
+
+/** Determine whether the showcase should auto-advance on the current frame. */
+export function canAutoRotateShowcase(input: ShowcaseAutoRotateInput): boolean {
+    return (
+        input.slideCount > 1 &&
+        input.slideLoadState !== 'loading' &&
+        !input.hovered &&
+        !input.focused &&
+        !input.manuallyPaused &&
+        !input.documentHidden &&
+        !input.reducedMotion
+    )
+}
+
+/** Advance showcase elapsed time and compute normalized progress for the current interval. */
+export function advanceShowcaseTimer(
+    elapsedMs: number,
+    deltaMs: number,
+    intervalMs = HOME_ART_SHOWCASE_INTERVAL_MS,
+): ShowcaseTimerStep {
+    if (intervalMs <= 0) return { elapsedMs: 0, progress: 0, shouldAdvance: false }
+    const safeElapsed = Math.max(0, elapsedMs)
+    const safeDelta = Math.max(0, deltaMs)
+    const nextElapsed = safeElapsed + safeDelta
+    if (nextElapsed >= intervalMs) return { elapsedMs: 0, progress: 0, shouldAdvance: true }
+    return {
+        elapsedMs: nextElapsed,
+        progress: Math.min(1, nextElapsed / intervalMs),
+        shouldAdvance: false,
+    }
 }
 
 function isSameOriginUrl(url: string, requestOrigin: string): boolean {
