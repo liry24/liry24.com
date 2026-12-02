@@ -35,7 +35,7 @@ const showIgdbAttribution = computed(() => route.path === '/' || route.path.star
             reduced-motion="user"
         >
             <div
-                class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-5 pt-8 pb-14 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:gap-12 sm:px-8 sm:pt-10 lg:px-12 lg:pt-12"
+                class="layout-width mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-5 pt-8 pb-14 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:gap-12 sm:px-8 sm:pt-10 lg:px-12 lg:pt-12"
             >
                 <header
                     class="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between lg:flex-col lg:items-start group-has-data-home-showcase/layout:lg:w-1/2"
@@ -83,10 +83,10 @@ const showIgdbAttribution = computed(() => route.path === '/' || route.path.star
             </div>
 
             <footer
-                class="mx-auto w-full max-w-6xl px-5 pb-8 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:px-8 sm:pb-10 lg:px-12"
+                class="layout-width mx-auto w-full max-w-6xl px-5 pb-8 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:px-8 sm:pb-10 lg:px-12"
             >
                 <div
-                    class="flex w-full flex-col gap-5 transition-[width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-has-data-home-showcase/layout:lg:w-1/2"
+                    class="layout-width flex w-full flex-col gap-5 transition-[width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-has-data-home-showcase/layout:lg:w-1/2"
                 >
                     <USeparator decorative />
 
@@ -111,3 +111,9 @@ const showIgdbAttribution = computed(() => route.path === '/' || route.path.star
         </MotionConfig>
     </div>
 </template>
+
+<style scoped>
+:global(:root:active-view-transition-type(post-cards) .layout-width) {
+    transition: none;
+}
+</style>

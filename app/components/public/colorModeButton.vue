@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const colorMode = useColorMode()
 const appConfig = useAppConfig()
+let themeTransition: ViewTransition | undefined
 
 const nextTheme = computed(() => (colorMode.value === 'dark' ? 'light' : 'dark'))
 const themeIcon = computed(() =>
@@ -27,25 +28,37 @@ const startViewTransition = (event: MouseEvent) => {
         Math.max(y, window.innerHeight - y),
     )
 
+    const root = document.documentElement
+    root.classList.add('theme-transition')
     const transition = document.startViewTransition(() => {
         switchTheme()
     })
+    themeTransition = transition
 
-    transition.ready.then(() => {
-        document.documentElement.animate(
-            {
-                clipPath: [
-                    `circle(0px at ${x}px ${y}px)`,
-                    `circle(${endRadius}px at ${x}px ${y}px)`,
-                ],
-            },
-            {
-                duration: 500,
-                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-                pseudoElement: '::view-transition-new(root)',
-            },
-        )
-    })
+    const clearThemeTransition = () => {
+        if (themeTransition !== transition) return
+        themeTransition = undefined
+        root.classList.remove('theme-transition')
+    }
+    void transition.finished.then(clearThemeTransition, clearThemeTransition)
+    void transition.ready.then(
+        () => {
+            root.animate(
+                {
+                    clipPath: [
+                        `circle(0px at ${x}px ${y}px)`,
+                        `circle(${endRadius}px at ${x}px ${y}px)`,
+                    ],
+                },
+                {
+                    duration: 500,
+                    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                    pseudoElement: '::view-transition-new(root)',
+                },
+            )
+        },
+        () => undefined,
+    )
 }
 </script>
 
@@ -67,17 +80,17 @@ const startViewTransition = (event: MouseEvent) => {
 </template>
 
 <style>
-::view-transition-old(root),
-::view-transition-new(root) {
+:root.theme-transition::view-transition-old(root),
+:root.theme-transition::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
 }
 
-::view-transition-new(root) {
+:root.theme-transition::view-transition-new(root) {
     z-index: 9999;
 }
 
-::view-transition-old(root) {
+:root.theme-transition::view-transition-old(root) {
     z-index: 1;
 }
 </style>

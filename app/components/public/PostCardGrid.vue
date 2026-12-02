@@ -1,7 +1,12 @@
 <script setup lang="ts">
-const { posts, headingLevel = 'h2' } = defineProps<{
+const {
+    posts,
+    headingLevel = 'h2',
+    shareFirstCards = false,
+} = defineProps<{
     posts: Array<PostCard>
     headingLevel?: 'h2' | 'h3'
+    shareFirstCards?: boolean
 }>()
 </script>
 
@@ -11,8 +16,14 @@ const { posts, headingLevel = 'h2' } = defineProps<{
             <span id="post-link-purpose" hidden>(article)</span>
 
             <article
-                v-for="post in posts"
-                :key="post.slug"
+                v-for="(post, index) in posts"
+                :key="post.id"
+                :data-shared-post-card="shareFirstCards && index < 4 ? '' : undefined"
+                :style="
+                    shareFirstCards && index < 4
+                        ? { '--post-view-transition-name': `post-card-${post.id}` }
+                        : undefined
+                "
                 class="post-card hover:border-default hover:bg-muted/60 pointer-events-none relative isolate flex h-full flex-col justify-between gap-3 rounded-2xl border border-transparent p-5 transition-[background-color,border-color] duration-200 ease-out motion-reduce:transition-none sm:p-6"
             >
                 <NuxtLink
@@ -61,5 +72,9 @@ const { posts, headingLevel = 'h2' } = defineProps<{
 <style scoped>
 .post-card :deep(:is(a[href], button, input, summary)) {
     pointer-events: auto;
+}
+
+:global(:root:active-view-transition-type(post-cards) .post-card[data-shared-post-card]) {
+    view-transition-name: var(--post-view-transition-name);
 }
 </style>

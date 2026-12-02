@@ -36,7 +36,11 @@ defineOgImage('Home.takumi', { title: 'Liry24', subpath: 'posts' }, { width: 120
             <UButton to="/posts" label="All posts" variant="ghost" />
         </div>
         <p v-if="!filtered.length" class="text-muted py-8 text-center">No posts found.</p>
-        <PostCardGrid v-else :posts="filtered" />
+        <PostCardGrid
+            v-else
+            :posts="filtered"
+            :share-first-cards="page === 1 && route.query.game === undefined"
+        />
         <UPagination
             v-if="data && data.total > 20"
             v-model:page="page"

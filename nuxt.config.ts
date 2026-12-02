@@ -125,6 +125,7 @@ export default defineNuxtConfig({
     ],
 
     experimental: {
+        viewTransition: true,
         sharedPrerenderData: true,
         crossOriginPrefetch: true,
         extractAsyncDataHandlers: true,
@@ -282,6 +283,7 @@ export default defineNuxtConfig({
     },
 
     app: {
+        viewTransition: false,
         pageTransition: { name: 'page', mode: 'out-in' },
         layoutTransition: { name: 'page', mode: 'out-in' },
         head: {
