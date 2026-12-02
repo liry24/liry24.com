@@ -26,8 +26,16 @@ test.each([
             public: { siteUrl, imagesDomain, preview },
         })
         expect(config.nitro?.cloudflare?.wrangler).toMatchObject({
-            vars: { LIRY24_POST_PUBLISH_AI: preview ? 'false' : 'true' },
-            previews: { vars: { LIRY24_POST_PUBLISH_AI: 'false' } },
+            vars: {
+                VITEHUB_PUBLIC_URL: siteUrl,
+                LIRY24_POST_PUBLISH_AI: preview ? 'false' : 'true',
+            },
+            previews: {
+                vars: {
+                    VITEHUB_PUBLIC_URL: 'https://dev-liry24-com.liry.workers.dev',
+                    LIRY24_POST_PUBLISH_AI: 'false',
+                },
+            },
         })
     },
 )

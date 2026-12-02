@@ -12,9 +12,9 @@ import { liriaIconCollection } from './layers/icons/liria.ts'
 const appEnv =
     process.env.APP_ENV || (process.env.WORKERS_CI_BRANCH === 'main' ? 'production' : undefined)
 const isPreview = appEnv !== 'production'
+const previewSiteUrl = 'https://dev-liry24-com.liry.workers.dev'
 const baseURL =
-    process.env.NUXT_PUBLIC_SITE_URL ||
-    (isPreview ? 'https://dev-liry24-com.liry.workers.dev' : 'https://liry24.com')
+    process.env.NUXT_PUBLIC_SITE_URL || (isPreview ? previewSiteUrl : 'https://liry24.com')
 const imagesDomain = isPreview ? baseURL : 'https://images.liry24.com'
 const igdbClientId = process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p'
 const title = 'Liry24'
@@ -74,7 +74,6 @@ export default defineNuxtConfig({
     vitehub: {
         host: 'cloudflare',
         name: 'liry24-com',
-        publicUrl: baseURL,
         auth: true,
         console: false,
         env: { server: serverEnv },
@@ -132,10 +131,6 @@ export default defineNuxtConfig({
         typescriptPlugin: true,
         nitroAutoImports: true,
         prefetchPreloadTags: true,
-    },
-
-    build: {
-        transpile: ['@vite-hub/ui'],
     },
 
     hooks: {
@@ -224,6 +219,7 @@ export default defineNuxtConfig({
                 },
                 vars: {
                     APP_ENV: appEnv || 'production',
+                    VITEHUB_PUBLIC_URL: baseURL,
                     LIRY24_POST_PUBLISH_AI: isPreview
                         ? 'false'
                         : (process.env.LIRY24_POST_PUBLISH_AI ?? 'true'),
@@ -240,10 +236,11 @@ export default defineNuxtConfig({
                 previews: {
                     vars: {
                         APP_ENV: 'dev',
+                        VITEHUB_PUBLIC_URL: previewSiteUrl,
                         LIRY24_POST_PUBLISH_AI: 'false',
                         IGDB_CLIENT_ID: igdbClientId,
-                        NUXT_PUBLIC_SITE_URL: 'https://dev-liry24-com.liry.workers.dev',
-                        NUXT_PUBLIC_IMAGES_DOMAIN: 'https://dev-liry24-com.liry.workers.dev',
+                        NUXT_PUBLIC_SITE_URL: previewSiteUrl,
+                        NUXT_PUBLIC_IMAGES_DOMAIN: previewSiteUrl,
                     },
                     d1_databases: [
                         {

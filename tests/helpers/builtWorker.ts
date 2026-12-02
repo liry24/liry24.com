@@ -37,6 +37,7 @@ export async function builtWorker(options: BuiltWorkerOptions = {}) {
         vars: {
             ...generated.vars,
             APP_ENV: 'test',
+            VITEHUB_PUBLIC_URL: '',
             LIRY24_TEST_LOCAL: 'true',
             NUXT_PUBLIC_PREVIEW: 'false',
             NUXT_PUBLIC_SITE_URL: '',

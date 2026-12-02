@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PromptInputSubmit } from '@vite-hub/ui'
+import type { PromptInputSubmitEvent } from 'vite-hub/ui'
 
 import 'vite-hub/ui/styles.css'
 
@@ -9,7 +9,7 @@ const { messages, status, error, sendMessage, stop, clearError } = useChat(agent
 
 const busy = computed(() => status.value === 'submitted' || status.value === 'streaming')
 
-const handleSubmit = async (payload: PromptInputSubmit) => {
+const handleSubmit = async (payload: PromptInputSubmitEvent) => {
     const text = payload.text.trim()
     if (!text && payload.files.length === 0) return
 

@@ -4,6 +4,7 @@ const synthetic = process.env.LIRY24_TEST_LOCAL === 'true' || process.env.APP_EN
 
 export const serverEnv = {
     APP_ENV: env({ optional: true }),
+    VITEHUB_PUBLIC_URL: env({ optional: true }),
     LIRY24_POST_PUBLISH_AI: env({ optional: true }),
     BETTER_AUTH_SECRET: env({ secret: true }),
     POCKET_ID_CLIENT_ID: env(synthetic ? { optional: true } : {}),
