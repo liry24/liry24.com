@@ -35,6 +35,9 @@ jobs:
           - name: Lint (Vue)
             command: bun run lint:vue
             prepare: 'false'
+          - name: Lint (Tailwind)
+            command: bun run lint:tailwind
+            prepare: 'false'
           - name: Typecheck
             command: bun run typecheck
             prepare: 'false'
