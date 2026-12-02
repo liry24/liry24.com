@@ -5,37 +5,54 @@ const { arts } = defineProps<{
 
 const image = useImage()
 const requestUrl = useRequestURL()
+const { imagesDomain, siteUrl } = useRuntimeConfig().public
+const mediaConfig = { imagesDomain, siteUrl }
 const reducedMotion = usePreferredReducedMotion()
 const visibility = useDocumentVisibility()
-
-const resolveSameOriginSrc = (reference: MediaReference): string => {
-    const raw = mediaUrl(reference)
-    const optimized = image(raw, { width: 1440, format: 'webp', quality: 85 })
-    if (optimized.startsWith('/')) return optimized
-    try {
-        if (new URL(optimized).origin === requestUrl.origin) return optimized
-    } catch {
-        // Fall back to the local /media/ route if URL parsing fails.
-    }
-    return sameOriginMediaUrl(reference)
-}
 
 const slides = computed(() =>
     arts.flatMap((art) => {
         const primary = art.data.images[0]
         if (!primary) return []
 
+        const resolved = resolveSameOriginShowcaseImage(
+            primary,
+            (src, modifiers) => image(src, modifiers),
+            requestUrl.origin,
+            mediaConfig,
+        )
+
         return [
             {
                 id: art.id,
                 slug: art.data.slug,
                 title: art.data.title,
-                src: resolveSameOriginSrc(primary),
+                src: resolved.src,
+                srcset: resolved.srcset,
+                sizes: resolved.sizes,
                 depthSrc: primary.depth ? sameOriginMediaUrl(primary.depth) : undefined,
             },
         ]
     }),
 )
+
+useHead(() => {
+    const first = slides.value[0]
+    if (!first) return { link: [] }
+    return {
+        link: [
+            {
+                key: 'home-showcase-preload',
+                rel: 'preload',
+                as: 'image',
+                href: first.src,
+                imagesrcset: first.srcset,
+                imagesizes: first.sizes,
+                fetchpriority: 'high',
+            },
+        ],
+    }
+})
 
 const figureRef = useTemplateRef('figureRef')
 const activeIndex = ref(0)
@@ -53,14 +70,9 @@ watch(
 
 const currentSlide = computed(() => slides.value[activeIndex.value])
 
-const nextSlide = () => {
+const advanceSlide = () => {
     if (slides.value.length <= 1) return
     activeIndex.value = (activeIndex.value + 1) % slides.value.length
-}
-
-const prevSlide = () => {
-    if (slides.value.length <= 1) return
-    activeIndex.value = (activeIndex.value - 1 + slides.value.length) % slides.value.length
 }
 
 const formattedCounter = computed(() => {
@@ -79,7 +91,27 @@ const shouldAutoRotate = computed(
         reducedMotion.value !== 'reduce',
 )
 
-const { pause, resume } = useIntervalFn(nextSlide, 1000, { immediate: false })
+const { pause, resume } = useIntervalFn(advanceSlide, HOME_ART_SHOWCASE_INTERVAL_MS, {
+    immediate: false,
+})
+
+const restartRotation = () => {
+    if (!import.meta.client) return
+    pause()
+    if (shouldAutoRotate.value) resume()
+}
+
+const nextSlide = () => {
+    if (slides.value.length <= 1) return
+    advanceSlide()
+    restartRotation()
+}
+
+const prevSlide = () => {
+    if (slides.value.length <= 1) return
+    activeIndex.value = (activeIndex.value - 1 + slides.value.length) % slides.value.length
+    restartRotation()
+}
 
 watch(
     shouldAutoRotate,
@@ -92,12 +124,16 @@ watch(
 )
 
 const preloadedUrls = new Set<string>()
-const preloadUrl = (url: string | undefined) => {
-    if (!import.meta.client || !url || preloadedUrls.has(url)) return
-    preloadedUrls.add(url)
+const preloadImage = (source: { src?: string; srcset?: string; sizes?: string }) => {
+    if (!import.meta.client || !source.src) return
+    const cacheKey = `${source.src}|${source.srcset ?? ''}|${source.sizes ?? ''}`
+    if (preloadedUrls.has(cacheKey)) return
+    preloadedUrls.add(cacheKey)
     const loader = new Image()
     loader.decoding = 'async'
-    loader.src = url
+    if (source.sizes) loader.sizes = source.sizes
+    if (source.srcset) loader.srcset = source.srcset
+    loader.src = source.src
 }
 
 watch(
@@ -106,8 +142,8 @@ watch(
         if (!import.meta.client || slides.value.length <= 1) return
         const upcoming = slides.value[(activeIndex.value + 1) % slides.value.length]
         if (!upcoming) return
-        preloadUrl(upcoming.src)
-        preloadUrl(upcoming.depthSrc)
+        preloadImage(upcoming)
+        preloadImage({ src: upcoming.depthSrc })
     },
     { immediate: true },
 )
@@ -130,6 +166,8 @@ watch(
                 <div :key="currentSlide.id" class="absolute inset-0">
                     <img-auto-parallax
                         :src="currentSlide.src"
+                        :srcset="currentSlide.srcset"
+                        :sizes="currentSlide.sizes"
                         :src-depth="currentSlide.depthSrc"
                         :alt="currentSlide.title"
                         :disabled="reducedMotion === 'reduce' || !currentSlide.depthSrc"
