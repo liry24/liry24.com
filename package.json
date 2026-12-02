@@ -19,10 +19,11 @@
         "check:doctor": "vite-doctor . --format text --rules nuxt/fetch/no-raw-fetch-in-setup,nuxt/routing/prefer-nuxt-useroute,nuxt-image/prefer-responsive-dimensions",
         "format": "vp fmt",
         "format:check": "vp fmt --check",
-        "test": "vitest run",
+        "test": "vp test run",
         "test:mutation": "node node_modules/@mizchi/mutator/dist/cli.js",
         "dev:inspect": "NUXT_DIAGNOSTICS=1 nuxt dev",
-        "test:a11y": "LIRY24_TEST_ACCESSIBILITY_BROWSER=true vitest run tests/worker/accessibility.browser.test.ts tests/worker/admin-flows.browser.test.ts"
+        "test:a11y": "LIRY24_TEST_ACCESSIBILITY_BROWSER=true vp test run --project node tests/worker/accessibility.browser.test.ts tests/worker/admin-flows.browser.test.ts",
+        "test:browser:components": "vp test run --config vitest.browser.config.ts"
     },
     "dependencies": {
         "@ai-sdk/google": "4.0.130",
@@ -95,6 +96,7 @@
         "@vitejs/devtools-rolldown": "^0.8.3",
         "@vitejs/devtools-vite": "^0.8.3",
         "@vitejs/devtools-vitest": "^0.8.3",
+        "@vitest/browser-playwright": "5.1.1",
         "@vue/test-utils": "^2.6.0",
         "axe-core": "^4.14.1",
         "drizzle-kit": "1.0.0-rc.6",
@@ -102,7 +104,7 @@
         "libsql": "^0.5.29",
         "nuxtseo-devtools-host": "^1.0.3",
         "oxc-parser": "^0.161.0",
-        "playwright-core": "^1.65.2",
+        "playwright": "1.65.2",
         "taze": "^21.3.0",
         "tsrs": "7.1.0-beta.tsrs7",
         "typescript": "npm:typescript-native-bridge@6.0.3-bridge.19.tsgo.7.0.2",
@@ -110,7 +112,7 @@
         "vite-doctor": "0.3.2",
         "vite-plugin-inspect": "^12.1.0",
         "vite-plus": "1.8.0",
-        "vitest": "^5.1.2",
+        "vitest": "5.1.1",
         "vize": "0.827.0",
         "wrangler": "^4.170.0"
     },
@@ -118,7 +120,8 @@
         "@ai-sdk/provider-utils": "5.0.87",
         "ai": "$ai",
         "better-auth": "$better-auth",
-        "typescript": "$typescript"
+        "typescript": "$typescript",
+        "vitest": "$vitest"
     },
     "packageManager": "bun@1.4.5",
     "patchedDependencies": {

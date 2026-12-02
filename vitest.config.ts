@@ -109,7 +109,7 @@ export default defineConfig({
                 test: {
                     name: 'node',
                     include: ['tests/**/*.test.ts'],
-                    exclude: ['tests/nuxt/**', 'tests/fixtures/**'],
+                    exclude: ['tests/nuxt/**', 'tests/browser/**', 'tests/fixtures/**'],
                 },
             },
             nuxtProject,

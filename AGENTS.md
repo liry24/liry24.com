@@ -35,7 +35,8 @@
 - `bun run typecheck` regenerates Nuxt and ViteHub types, then uses `tsconfig.vize.json` to check all projects (including `tsconfig.tests.json`) with tsrs and the Vize `.vue` content mapper. Formatting, Oxlint (with Nuxt auto-import enforcement), and Vue lint rules are configured in `vite.config.ts` via Vite+.
 - Put app tests that rely on auto-imports in `tests/nuxt/`. `@nuxt/test-utils` applies the fixture's Nuxt transform there and supports `mockNuxtImport`. Node tests load their dependencies directly and use explicit imports.
 - Optional Nuxt diagnostics: `bun run check:doctor`. Use `--changed` for local edits or `--since origin/dev` for branch changes.
-- Built Worker checks (always run `bun run build` after `server/` edits first): `bun x wrangler deploy --dry-run --config .output/server/wrangler.json` and `LIRY24_TEST_BUILT_WORKER=true bun x vitest run tests/worker/` (always via Node/Vitest, never `bun test`).
+- Built Worker checks (always run `bun run build` after `server/` edits first): `bun x wrangler deploy --dry-run --config .output/server/wrangler.json` and `LIRY24_TEST_BUILT_WORKER=true vp test run --project node tests/worker/` (always via Node/Vitest, never `bun test`).
+- Browser checks: after installing Chromium with `bun x playwright install --only-shell chromium` (`--with-deps` on CI), run `bun run test:browser:components` for Nuxt components and `bun run test:a11y` against a built Worker for axe and admin flows. Set `LIRY24_TEST_ACCESSIBILITY_COLOR_SCHEME` to `light` or `dark` to select one audit profile.
 
 ## Dependency updates
 

@@ -42,10 +42,10 @@ jobs:
             command: bun run typecheck
             prepare: 'false'
           - name: Vitest (Node)
-            command: node node_modules/vitest/vitest.mjs run --project node --exclude 'tests/worker/**'
+            command: vp test run --project node --exclude 'tests/worker/**'
             prepare: 'true'
           - name: Vitest (Nuxt)
-            command: node node_modules/vitest/vitest.mjs run --project nuxt
+            command: vp test run --project nuxt
             prepare: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +92,7 @@ jobs:
             command: bun x wrangler deploy --dry-run --config .output/server/wrangler.json
             prepare: 'false'
           - name: Worker tests
-            command: node node_modules/vitest/vitest.mjs run tests/worker/
+            command: vp test run --project node tests/worker/
             prepare: 'true'
     env:
       LIRY24_TEST_BUILT_WORKER: 'true'
@@ -131,13 +131,22 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
 
-  accessibility:
-    name: Accessibility audit
+  accessibility-shards:
+    name: Accessibility audit (${{ matrix.color }})
     needs: worker-build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - color: light
+            tests: tests/worker/accessibility.browser.test.ts tests/worker/admin-flows.browser.test.ts
+          - color: dark
+            tests: tests/worker/accessibility.browser.test.ts
     env:
       LIRY24_TEST_ACCESSIBILITY_BROWSER: 'true'
+      LIRY24_TEST_ACCESSIBILITY_COLOR_SCHEME: ${{ matrix.color }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,14 +156,42 @@ jobs:
         with:
           name: worker-build
       - run: tar -xzf worker-build.tar.gz
-      - run: bun x playwright-core install --with-deps chromium
-      - run: node node_modules/vitest/vitest.mjs run tests/worker/accessibility.browser.test.ts tests/worker/admin-flows.browser.test.ts
+      - name: Install Playwright Chromium
+        id: chromium
+        run: bun x playwright install --with-deps --only-shell chromium
+      - run: vp test run --project node ${{ matrix.tests }}
+      - name: Vitest Browser Mode (components)
+        if: ${{ !cancelled() && matrix.color == 'dark' && steps.chromium.outcome == 'success' }}
+        run: bun run test:browser:components
       - name: Upload accessibility reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: accessibility-reports
+          name: accessibility-reports-${{ matrix.color }}
           path: .tmp/accessibility
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
+      - name: Upload browser component failures
+        if: failure() && matrix.color == 'dark'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: browser-component-failures
+          path: .tmp/browser-components
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  accessibility:
+    name: Accessibility audit
+    needs: accessibility-shards
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check accessibility results
+        env:
+          SHARDS_RESULT: ${{ needs.accessibility-shards.result }}
+        run: |
+          printf 'Accessibility shards: %s\n' "$SHARDS_RESULT"
+          test "$SHARDS_RESULT" = success

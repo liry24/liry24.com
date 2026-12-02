@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 
-import { chromium } from 'playwright-core'
-import type { Browser, Page } from 'playwright-core'
+import { chromium } from 'playwright'
+import type { Browser, Page } from 'playwright'
 import { expect, test } from 'vitest'
 
 import { scanAccessibility, waitForNuxtReady } from '../helpers/accessibility'
@@ -49,9 +49,21 @@ const gameStatsTrigger = (page: Page, name = 'VALORANT') =>
         .getByRole('button', { name: new RegExp(name, 'i') })
         .and(page.locator('[aria-haspopup="dialog"]'))
 
+const auditProfiles = [
+    { colorScheme: 'light', reducedMotion: 'no-preference' },
+    { colorScheme: 'dark', reducedMotion: 'reduce' },
+] as const
+
 test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
     'public and admin UI meet WCAG 2.2 A/AA, mobile navigation, and reduced-motion requirements',
     async () => {
+        const selectedColor = process.env.LIRY24_TEST_ACCESSIBILITY_COLOR_SCHEME
+        const profiles = auditProfiles.filter(
+            ({ colorScheme }) => selectedColor === undefined || colorScheme === selectedColor,
+        )
+        if (!profiles.length)
+            throw new Error('LIRY24_TEST_ACCESSIBILITY_COLOR_SCHEME must be light or dark')
+
         const app = await builtWorker({ env: { NUXT_PUBLIC_IMAGES_DOMAIN: '' } })
         let browser: Browser | undefined
         const errors: Array<string> = []
@@ -64,7 +76,7 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
             const sessionCookies = toPlaywrightCookies(admin.cookie, app.url)
             const violations: Array<Awaited<ReturnType<typeof scanAccessibility>>[number]> = []
 
-            for (const colorScheme of ['light', 'dark'] as const) {
+            for (const { colorScheme } of profiles) {
                 await app.env.DB.prepare('DELETE FROM rate_limit').run()
                 let checkingPublicRoutes = false
                 const publicModelRequests: Array<string> = []
@@ -416,7 +428,7 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                 await auditContext.close()
             }
 
-            for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+            for (const { reducedMotion } of profiles) {
                 const motionContext = await browser.newContext({
                     reducedMotion,
                     viewport: { width: 1280, height: 900 },
