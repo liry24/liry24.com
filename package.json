@@ -7,7 +7,7 @@
     "type": "module",
     "scripts": {
         "postinstall": "nuxt prepare",
-        "dev": "vitehub database migrate && nuxt dev",
+        "dev": "nuxt dev",
         "build": "nuxt build",
         "preview": "wrangler dev --config .output/server/wrangler.json",
         "deploy": "wrangler deploy --config .output/server/wrangler.json --keep-vars",
