@@ -7,7 +7,7 @@
     "type": "module",
     "scripts": {
         "postinstall": "nuxt prepare",
-        "dev": "nuxt dev",
+        "dev": "vitehub database migrate && nuxt dev",
         "build": "nuxt build",
         "preview": "wrangler dev --config .output/server/wrangler.json",
         "deploy": "wrangler deploy --config .output/server/wrangler.json --keep-vars",
@@ -21,7 +21,7 @@
         "format:check": "vp fmt --check",
         "test": "vp test run",
         "test:mutation": "node node_modules/@mizchi/mutator/dist/cli.js",
-        "dev:inspect": "NUXT_DIAGNOSTICS=1 nuxt dev",
+        "dev:inspect": "NUXT_DIAGNOSTICS=1 bun run dev",
         "test:a11y": "LIRY24_TEST_ACCESSIBILITY_BROWSER=true vp test run --project node tests/worker/accessibility.browser.test.ts tests/worker/admin-flows.browser.test.ts",
         "test:browser:components": "vp test run --config vitest.browser.config.ts"
     },
