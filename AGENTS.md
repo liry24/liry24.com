@@ -30,7 +30,7 @@
 
 ## Verification commands
 
-- Standard checks: `bun run format:check` (`vp fmt --check`), `bun run lint` (`vp lint`), `bun run lint:vue`, `bun run typecheck`, `bun run test`.
+- Standard checks: `bun run format:check` (`vp fmt --check`), `bun run lint` (`vp lint`), `bun run lint:vue`, `bun run lint:tailwind`, `bun run typecheck`, `bun run test`.
 - `bun run typecheck` regenerates Nuxt and ViteHub types, then uses `tsconfig.vize.json` to check all projects (including `tsconfig.tests.json`) with tsrs and the Vize `.vue` content mapper. Formatting, Oxlint (with Nuxt auto-import enforcement), and Vue lint rules are configured in `vite.config.ts` via Vite+.
 - Put app tests that rely on auto-imports in `tests/nuxt/`. `@nuxt/test-utils` applies the fixture's Nuxt transform there and supports `mockNuxtImport`. Node tests load their dependencies directly and use explicit imports.
 - Optional Nuxt diagnostics: `bun run check:doctor`. Use `--changed` for local edits or `--since origin/dev` for branch changes.

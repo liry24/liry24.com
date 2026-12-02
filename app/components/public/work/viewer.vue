@@ -84,7 +84,7 @@ const openLightbox = () => {
             <dl class="border-default grid grid-cols-2 gap-x-6 gap-y-3 border-b pb-4 text-sm">
                 <div v-if="item.data.category" class="min-w-0">
                     <dt class="text-muted text-xs">Category</dt>
-                    <dd class="text-highlighted mt-0.5 font-medium break-words">
+                    <dd class="text-highlighted mt-0.5 font-medium wrap-break-word">
                         {{ item.data.category }}
                     </dd>
                 </div>

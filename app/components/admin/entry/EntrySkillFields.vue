@@ -14,7 +14,7 @@ defineEmits<{ search: [event: MouseEvent] }>()
                     aria-hidden="true"
                 />
             </span>
-            <div class="min-w-0 break-words">
+            <div class="min-w-0 wrap-break-word">
                 <p class="font-semibold">{{ data.name || 'Skill name' }}</p>
                 <p v-if="data.category" class="text-muted mt-0.5 text-sm">{{ data.category }}</p>
             </div>
