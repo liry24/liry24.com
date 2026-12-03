@@ -7,7 +7,7 @@ function isUnconfiguredIgdbError(error: unknown): boolean {
 }
 
 export default defineEventHandler(async (event): Promise<GameSearchResponse> => {
-    await requireAdminSession(event)
+    const session = await requireAdminSession(event)
     const params = getQuery(event)
     const query = String(params.q ?? '').trim()
     if (query.length > 100) throw createError({ status: 400, statusText: 'Search is too long' })
@@ -55,6 +55,12 @@ export default defineEventHandler(async (event): Promise<GameSearchResponse> => 
         .sort(sortGames)
         .slice(0, 100)
     if (!query) return { games: limited, warning: '' }
+
+    await requireRateLimit(event.req, 'adminIgdbSearch', {
+        limit: 60,
+        window: '60s',
+        key: session.user.id,
+    })
 
     try {
         const remoteResult = await queryIgdbWithSource(

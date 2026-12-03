@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { ContentDocumentStatus, ContentSchedule } from '@vite-hub/content'
+import type { ContentDocumentStatus, ContentSchedule } from 'vite-hub/content'
 import { fieldErrors, submitForm } from 'vite-hub/forms/client'
 
 const { id } = defineProps<{ id?: string }>()
@@ -18,6 +18,11 @@ const cover = ref<MediaReference | undefined>(undefined)
 const authoredAtLocal = ref('')
 const order = ref(0)
 const body = ref('')
+const seoTitle = ref('')
+const seoDescription = ref('')
+const seoCanonical = ref('')
+const seoNoindex = ref(false)
+const seoImage = ref<MediaReference | undefined>(undefined)
 const status = ref<ContentDocumentStatus | null>(null)
 const schedules = ref<Array<ContentSchedule>>([])
 const scheduleOpen = ref(false)
@@ -28,13 +33,50 @@ const { data: tagSuggestions } = useLazyFetch('/api/admin/posts/tags', { server:
 
 type PostAction = 'draft' | 'publish' | 'schedule'
 const pendingAction = ref<PostAction | 'unschedule' | null>(null)
+const previewing = ref(false)
 const { uploading, uploadSingle } = useAdminMediaUpload('posts')
+const lease = useAdminContentLease({ collection: 'posts', id: docId })
+let hydratingDocument = false
 const formError = ref('')
 const errors = ref<Record<string, string>>({})
 const showPreview = ref(false)
 const previewMounted = ref(false)
+const previewError = ref('')
+const previewDocument = shallowRef<PostRenderedDocument | null>(null)
+const serializeMentions = (source: string, multiline: boolean) =>
+    postEditorMentionParts(source, multiline)
+        .map((part) => (part.slug ? formatGameMention(part.slug) : part.text))
+        .join('')
+
+let previewGeneration = 0
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+const refreshPreview = async () => {
+    const generation = ++previewGeneration
+    previewError.value = ''
+    try {
+        const rendered = await $fetch<PostRenderedDocument>('/api/admin/posts/preview', {
+            method: 'POST',
+            body: { body: serializeMentions(body.value, true) },
+        })
+        if (generation === previewGeneration) previewDocument.value = rendered
+    } catch (error) {
+        if (generation === previewGeneration)
+            previewError.value = adminErrorMessage(error, 'Could not render Markdown preview.')
+    }
+}
 watch(showPreview, (visible) => {
-    if (visible) previewMounted.value = true
+    if (!visible) return
+
+    previewMounted.value = true
+    void refreshPreview()
+})
+watch(body, () => {
+    if (!showPreview.value) return
+
+    if (previewTimer) clearTimeout(previewTimer)
+    previewTimer = setTimeout(() => {
+        void refreshPreview()
+    }, 180)
 })
 const games = reactive(new Map<string, GameSearchResult>())
 const busy = computed(() => !!pendingAction.value || uploading.value)
@@ -52,6 +94,8 @@ const rememberGame = (game: GameSearchResult) => {
 let loadGeneration = 0
 onScopeDispose(() => {
     loadGeneration++
+    previewGeneration++
+    if (previewTimer) clearTimeout(previewTimer)
 })
 
 async function loadMentionedGames(missing: Array<string>, generation: number) {
@@ -78,16 +122,29 @@ const loadDocument = async () => {
     if (!isPostData(doc.data)) throw new Error('Invalid post document')
 
     const post = doc.data
-    docId.value = doc.id
-    title.value = post.title ?? ''
-    slug.value = post.slug ?? doc.id
-    tags.value = post.tags ?? []
-    cover.value = post.cover
-    authoredAtLocal.value = toLocalDatetimeInput(post.authoredAt)
-    order.value = post.order ?? 0
-    body.value = doc.body ?? ''
-    status.value = doc.status
-    schedules.value = doc.schedules
+    hydratingDocument = true
+    try {
+        docId.value = doc.id
+        title.value = post.title ?? ''
+        slug.value = post.slug ?? doc.id
+        tags.value = post.tags ?? []
+        cover.value = post.cover
+        authoredAtLocal.value = toLocalDatetimeInput(post.authoredAt)
+        order.value = post.order ?? 0
+        body.value = doc.body ?? ''
+        seoTitle.value = post.seo?.title ?? ''
+        seoDescription.value = post.seo?.description ?? ''
+        seoCanonical.value = post.seo?.canonical ?? ''
+        seoNoindex.value = Boolean(post.seo?.noindex)
+        seoImage.value = post.seo?.image
+        status.value = doc.status
+        schedules.value = doc.schedules
+        if (showPreview.value) void refreshPreview()
+    } finally {
+        void nextTick().then(() => {
+            hydratingDocument = false
+        })
+    }
 
     if (import.meta.server) return
 
@@ -103,6 +160,26 @@ const loadDocument = async () => {
 }
 
 if (id) await loadDocument()
+
+watch(
+    [
+        title,
+        body,
+        tags,
+        cover,
+        authoredAtLocal,
+        order,
+        slug,
+        seoTitle,
+        seoDescription,
+        seoCanonical,
+        seoNoindex,
+    ],
+    () => {
+        if (!hydratingDocument) lease.markInput()
+    },
+    { deep: true },
+)
 
 const coverFiles = shallowRef<Array<File>>([])
 const uploadCover = async (files: Array<File>) => {
@@ -141,21 +218,36 @@ const saveDraft = async () => {
         return entry ? [{ slug: entry.slug, igdbId: entry.igdbId }] : []
     })
 
+    const trimmedSeoTitle = seoTitle.value.trim()
+    const trimmedSeoDescription = seoDescription.value.trim()
+    const trimmedSeoCanonical = seoCanonical.value.trim()
+    const seoPayload: PostData['seo'] = {}
+    if (trimmedSeoTitle) seoPayload.title = trimmedSeoTitle
+    if (trimmedSeoDescription) seoPayload.description = trimmedSeoDescription
+    if (trimmedSeoCanonical) seoPayload.canonical = trimmedSeoCanonical
+    if (seoNoindex.value) seoPayload.noindex = true
+    if (seoImage.value) seoPayload.image = seoImage.value
+
+    const postData: Omit<
+        PostData,
+        'slug' | 'plainTitle' | 'gameMentions' | 'generateSlugOnPublish'
+    > & {
+        slug?: string
+    } = {
+        title: serializeMentions(title.value, false),
+        tags: tags.value,
+        cover: cover.value,
+        authoredAt: toIsoFromLocalInput(authoredAtLocal.value),
+        order: Number(order.value) || 0,
+    }
+    if (manualValue !== undefined) postData.slug = manualValue
+    if (Object.keys(seoPayload).length > 0) postData.seo = seoPayload
+
     const [submitError, result] = await submitForm('post', {
         id: docId.value || undefined,
-        data: {
-            title: titleParts
-                .map((part) => (part.slug ? formatGameMention(part.slug) : part.text))
-                .join(''),
-            slug: manualValue,
-            tags: tags.value,
-            cover: cover.value,
-            authoredAt: toIsoFromLocalInput(authoredAtLocal.value),
-            order: Number(order.value) || 0,
-        },
-        body: bodyParts
-            .map((part) => (part.slug ? formatGameMention(part.slug) : part.text))
-            .join(''),
+        leaseSession: lease.sessionId || undefined,
+        data: postData,
+        body: serializeMentions(body.value, true),
         mentionedGames: mentionedGames.length ? mentionedGames : undefined,
     })
     if (submitError) {
@@ -244,6 +336,23 @@ const publishActions: Array<DropdownMenuItem> = [
     { label: 'Save draft', icon: 'lucide:save', onSelect: () => void runPostAction('draft') },
     { label: 'Scheduled publish', icon: 'lucide:calendar-clock', onSelect: openSchedule },
 ]
+
+const openLivePreview = async () => {
+    if (!docId.value || busy.value || previewing.value) return
+    previewing.value = true
+    try {
+        await $fetch('/api/admin/preview', { method: 'POST' })
+        const target = `/posts/${encodeURIComponent(slug.value?.trim() || docId.value)}`
+        window.open(target, '_blank', 'noopener')
+    } catch (error) {
+        toast.add({
+            title: adminErrorMessage(error, 'Could not start draft preview.'),
+            color: 'error',
+        })
+    } finally {
+        previewing.value = false
+    }
+}
 </script>
 
 <template>
@@ -274,6 +383,16 @@ const publishActions: Array<DropdownMenuItem> = [
                             color="neutral"
                             :disabled="busy"
                             @click="showPreview = !showPreview"
+                        />
+                        <UButton
+                            v-if="docId"
+                            label="Preview live page"
+                            variant="ghost"
+                            color="neutral"
+                            icon="lucide:external-link"
+                            :loading="previewing"
+                            :disabled="busy"
+                            @click="openLivePreview"
                         />
                         <UFieldGroup role="group" aria-label="Publish">
                             <UButton
@@ -306,6 +425,23 @@ const publishActions: Array<DropdownMenuItem> = [
         </template>
 
         <template #body>
+            <UiAlert
+                v-if="lease.lockedByOther.value"
+                class="flex flex-wrap items-center justify-between gap-2"
+            >
+                <span>
+                    {{ lease.holder.value?.user.name || 'Another editor session' }} currently holds
+                    the edit lock for this post.
+                </span>
+                <UButton
+                    label="Take over editing"
+                    size="xs"
+                    variant="outline"
+                    color="neutral"
+                    :loading="lease.takingOver.value"
+                    @click="lease.takeover()"
+                />
+            </UiAlert>
             <UiAlert v-if="formError">{{ formError }}</UiAlert>
 
             <div class="grid gap-4">
@@ -375,7 +511,17 @@ const publishActions: Array<DropdownMenuItem> = [
                     v-show="showPreview"
                     class="prose dark:prose-invert min-h-80 max-w-none p-4"
                 >
-                    <Markdown :value="body" :plugins="[postMarkdownSecurity]" />
+                    <div class="grid gap-4">
+                        <UiAlert v-if="previewError">{{ previewError }}</UiAlert>
+                        <UiAlert v-if="previewDocument?.meta.issues?.length">
+                            <ul class="list-disc pl-4">
+                                <li v-for="issue in previewDocument.meta.issues" :key="issue">
+                                    {{ issue }}
+                                </li>
+                            </ul>
+                        </UiAlert>
+                        <PostMarkdownDocument v-if="previewDocument" :value="previewDocument" />
+                    </div>
                 </UiCard>
                 <AdminPostSlashEditor
                     v-show="!showPreview"
@@ -402,6 +548,41 @@ const publishActions: Array<DropdownMenuItem> = [
                     v-model:manual="manualSlug"
                     :error="errors['data.slug']"
                 />
+                <details class="border-default rounded-lg border p-4">
+                    <summary class="cursor-pointer text-sm font-medium select-none">
+                        SEO overrides
+                    </summary>
+                    <div class="mt-4 grid gap-4">
+                        <UiField
+                            label="SEO title"
+                            :error="errors['data.seo.title']"
+                            description="Overrides the post title in search results and link cards."
+                        >
+                            <UiInput v-model="seoTitle" placeholder="Optional SEO title" />
+                        </UiField>
+                        <UiField
+                            label="SEO description"
+                            :error="errors['data.seo.description']"
+                            description="Overrides the auto-extracted excerpt for meta descriptions."
+                        >
+                            <UiInput
+                                v-model="seoDescription"
+                                placeholder="Optional meta description"
+                            />
+                        </UiField>
+                        <UiField
+                            label="Canonical URL"
+                            :error="errors['data.seo.canonical']"
+                            description="Optional full https:// URL or root-relative /path."
+                        >
+                            <UiInput v-model="seoCanonical" placeholder="/posts/my-post" />
+                        </UiField>
+                        <label class="flex w-fit items-center gap-2 text-sm">
+                            <input v-model="seoNoindex" type="checkbox" class="accent-current" />
+                            Discourage search engines from indexing this post (noindex)
+                        </label>
+                    </div>
+                </details>
             </fieldset>
 
             <AdminPostScheduleDialog

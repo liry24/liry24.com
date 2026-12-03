@@ -56,18 +56,6 @@ export default defineNuxtConfig({
         'nuxt-schema-org',
         'nuxt-og-image',
         'nuxt-seo-utils',
-        [
-            'nuxt-llms',
-            {
-                domain: baseURL,
-                description: 'Liry24 portfolio, artwork, and posts.',
-                full: {
-                    description: 'All published Liry24 content.',
-                    title: 'Liry24 full content',
-                },
-                title,
-            },
-        ],
         'motion-v/nuxt',
     ],
 
@@ -75,14 +63,24 @@ export default defineNuxtConfig({
         host: 'cloudflare',
         name: 'liry24-com',
         auth: true,
-        console: false,
-        env: { server: serverEnv },
+        sameOriginWrites: true,
+        security: {
+            maxBodySize: '12mb',
+            headers: {
+                'X-Frame-Options': 'DENY',
+                'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+            },
+        },
+        health: true,
+        rateLimit: true,
+        env: { prefix: false, server: serverEnv },
         database: {
             driver: 'cloudflare',
             binding: 'DB',
             databaseName: 'liry24-com',
             databaseId: '227d818f-cd40-4fca-9710-b57273be94ca',
             previewDatabaseId: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
+            readReplication: true,
         },
         blob: { serve: { access: 'public', route: '/media' } },
         schedule: {
@@ -90,10 +88,17 @@ export default defineNuxtConfig({
         },
         observability: {
             service: 'liry24-com',
-            browserErrors: false,
+            browserErrors: true,
             evlog: {
                 minLevel: 'info',
-                exclude: ['/_nuxt/**', '/favicon.ico', '/robots.txt', '/sitemap.xml', '/media/**'],
+                exclude: [
+                    '/_nuxt/**',
+                    '/favicon.ico',
+                    '/robots.txt',
+                    '/sitemap.xml',
+                    '/media/**',
+                    '/_vitehub/health',
+                ],
                 sampling: {
                     rates: {
                         debug: 0,
@@ -160,6 +165,7 @@ export default defineNuxtConfig({
             include: [
                 '@unhead/schema-org/vue',
                 '@comark/vue',
+                'comark-ui/vue/lazy',
                 '@yeger/vue-masonry-wall',
                 '@tanstack/charts',
                 '@tanstack/charts/vue',
@@ -255,6 +261,12 @@ export default defineNuxtConfig({
                             bucket_name: 'liry24-com-dev-storage',
                         },
                     ],
+                    kv_namespaces: [
+                        {
+                            binding: 'CACHE',
+                            id: '91926a8efa064e34a0de59c3c3ea7607',
+                        },
+                    ],
                 },
             },
         },
@@ -274,7 +286,6 @@ export default defineNuxtConfig({
         tsConfig: {
             compilerOptions: {
                 noUncheckedIndexedAccess: true,
-                types: ['@cloudflare/workers-types'],
             },
         },
     },
@@ -422,11 +433,22 @@ export default defineNuxtConfig({
         vite: { warmupEntry: false },
         image: { provider: 'none' },
         runtimeConfig: { public: { siteUrl: '', imagesDomain: '' } },
-        vitehub: { blob: { driver: 'fs' }, env: { server: developmentServerEnv }, logs: true },
+        vitehub: {
+            blob: { driver: 'fs' },
+            cache: true,
+            env: { prefix: false, server: developmentServerEnv },
+            logs: true,
+        },
     },
 
     $production: {
         vitehub: {
+            console: false,
+            cache: {
+                driver: 'cloudflare',
+                binding: 'CACHE',
+                namespaceId: '7eea3a5a0f2f468397b8e6c5ea2791e8',
+            },
             blob: { driver: 'cloudflare', binding: 'STORAGE', bucketName: 'liry24-com' },
         },
         image: {

@@ -15,6 +15,7 @@ export const serverEnv = {
     IGDB_CLIENT_ID: env({ optional: true }),
     IGDB_CLIENT_SECRET: env({ secret: true, optional: true }),
     GOOGLE_GENERATIVE_AI_API_KEY: env({ secret: true, optional: true }),
+    VITEHUB_CONTENT_KEY: env({ secret: true, optional: true }),
 }
 
 export const developmentServerEnv = {

@@ -1,6 +1,7 @@
 import { createIgdbClient, createMemoryTokenCache, eq, IgdbError } from '@liry24/igdb'
 import type { IgdbClient } from '@liry24/igdb'
 import { log } from 'evlog'
+import { defineCachedFunction } from 'vite-hub/cache'
 import { z } from 'zod'
 
 interface IgdbCredentials {
@@ -133,6 +134,27 @@ async function runIgdbQuery(client: IgdbClient, query: IgdbQuery): Promise<Array
     return await games.search(query.search).limit(10)
 }
 
+function igdbQueryKey(query: IgdbQuery): string {
+    if ('id' in query) return `id:${query.id}`
+    if ('slug' in query) return `slug:${query.slug}`
+    return `search:${query.search.toLowerCase().trim()}`
+}
+
+const cachedLiveIgdbQuery = defineCachedFunction(
+    async (_cacheKey: string, query: IgdbQuery) => {
+        const credentials = readIgdbCredentials()
+        const { client } = await resolveIgdbClient(credentials)
+        return await runIgdbQuery(client, query)
+    },
+    {
+        name: 'igdb-query',
+        maxAge: 3600,
+        staleIfError: 86_400,
+        tags: ['igdb'],
+        getKey: (cacheKey: string) => cacheKey,
+    },
+)
+
 export async function queryIgdbWithSource(
     query: IgdbQuery,
 ): Promise<{ games: Array<GameSearchResult>; source: GameSearchSource }> {
@@ -141,7 +163,10 @@ export async function queryIgdbWithSource(
 
     let response: Array<unknown>
     try {
-        response = await runIgdbQuery(client, query)
+        response =
+            source === 'igdb' && readProcessEnv('VITEST') !== 'true'
+                ? await cachedLiveIgdbQuery(igdbQueryKey(query), query)
+                : await runIgdbQuery(client, query)
     } catch (error) {
         logIgdbFailure(error, credentials)
         throw createError({

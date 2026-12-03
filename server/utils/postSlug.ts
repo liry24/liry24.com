@@ -1,5 +1,5 @@
-import type { ContentDocument } from '@vite-hub/content'
 import { sql } from 'drizzle-orm'
+import type { ContentDocument } from 'vite-hub/content'
 
 import content from '#server/content'
 

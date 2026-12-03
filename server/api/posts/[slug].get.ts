@@ -8,14 +8,17 @@ export default defineEventHandler(async (event): Promise<PostDetailResponse | Re
     if (!revision) throw createError({ status: 404, statusText: 'Post not found' })
 
     const collection = content.collection('posts')
-    const { db, schema } = useDatabase('default')
-    const table = schema.postSlugs
-    const claim = await db
-        .select({ postId: table.postId })
-        .from(table)
-        .where(eq(table.slug, slug.toLowerCase()))
-        .get()
-    let full = claim ? await collection.get(claim.postId, { revision }) : null
+    let full = null
+    if (!isContentPreviewActive()) {
+        const { db, schema } = useDatabase('default')
+        const table = schema.postSlugs
+        const claim = await db
+            .select({ postId: table.postId })
+            .from(table)
+            .where(eq(table.slug, slug.toLowerCase()))
+            .get()
+        full = claim ? await collection.get(claim.postId, { revision }) : null
+    }
     if (!full || (full.data.slug !== slug && full.id !== slug)) {
         const snapshot = await getPublishedPostsSnapshot()
         const matched = snapshot.bySlug.get(slug) ?? snapshot.byId.get(slug)

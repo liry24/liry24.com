@@ -1,4 +1,5 @@
 import type { RequestEvent } from 'nuxt/server'
+import type { ContentRef } from 'vite-hub/content'
 
 import content from '#server/content'
 
@@ -19,14 +20,27 @@ const postsCache: SnapshotCache<PublishedPostsSnapshot> = {}
 const socialsCache: SnapshotCache<{ revision: string; bySlug: Map<string, string> }> = {}
 const parsedPosts = new Map<string, ReturnType<typeof parsePostContent>>()
 
+export function isContentPreviewActive(): boolean {
+    return content.preview.active()
+}
+
+export function getContentReadRef(): ContentRef {
+    return isContentPreviewActive() ? 'draft' : 'published'
+}
+
 export function getPublishedRevision() {
-    return content.head('published')
+    return content.head(getContentReadRef())
 }
 
 async function readPublishedSnapshot<T>(
     cache: SnapshotCache<T>,
     load: (revision: string) => Promise<T>,
 ): Promise<T | undefined> {
+    if (isContentPreviewActive()) {
+        const revision = await getPublishedRevision()
+        return revision === null ? undefined : load(revision)
+    }
+
     const revision = await getPublishedRevision()
     if (revision === null) {
         cache.current = undefined
@@ -45,8 +59,9 @@ async function readPublishedSnapshot<T>(
 }
 
 export async function getPublishedPostsSnapshot(): Promise<PublishedPostsSnapshot> {
+    const ref = getContentReadRef()
     const snapshot = await readPublishedSnapshot(postsCache, async (revision) => {
-        const items = await listAllCollectionItems(content.collection('posts'), 'published')
+        const items = await listAllCollectionItems(content.collection('posts'), ref)
         const bySlug = new Map<string, PublishedPost>()
         const byId = new Map<string, PublishedPost>()
         for (const item of items) {
@@ -59,8 +74,9 @@ export async function getPublishedPostsSnapshot(): Promise<PublishedPostsSnapsho
 }
 
 export async function getPublishedSocialsMap(): Promise<Map<string, string>> {
+    const ref = getContentReadRef()
     const snapshot = await readPublishedSnapshot(socialsCache, async (revision) => {
-        const items = await listAllCollectionItems(content.collection('socials'), 'published')
+        const items = await listAllCollectionItems(content.collection('socials'), ref)
         const bySlug = new Map<string, string>()
         for (const { data } of items) if (!bySlug.has(data.slug)) bySlug.set(data.slug, data.href)
         return { revision, bySlug }
@@ -93,6 +109,12 @@ export function applyPublicCacheHeaders(
     sMaxAge = 60,
     swr = 300,
 ): boolean {
+    if (isContentPreviewActive()) {
+        event.res.headers.set('Cache-Control', 'private, no-store')
+        event.res.headers.delete('ETag')
+        return false
+    }
+
     const tag = `"${etagSeed}"`
     event.res.headers.set(
         'Cache-Control',

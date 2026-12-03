@@ -88,7 +88,16 @@ export interface PostItem {
 export interface PostRenderedDocument {
     nodes: Array<Node>
     frontmatter: Record<string, never>
-    meta: Record<string, never>
+    meta: {
+        title?: string
+        description?: string
+        issues?: Array<string>
+        issueRules?: Record<string, string>
+        readingTime?: {
+            words: number
+            minutes: number
+        }
+    }
 }
 
 export type PostCard = Omit<PostData, 'generateSlugOnPublish'> & {

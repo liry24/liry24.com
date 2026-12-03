@@ -77,6 +77,7 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
                     '/_vitehub/forms/post',
                     '/api/admin/content/publish',
                     '/api/admin/media',
+                    '/api/admin/posts/preview',
                     '/_vitehub/agents/assistant/chat',
                 ])
                     expect((await post(path, {}, session)).status, path).toBe(status)
@@ -529,4 +530,211 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
             expect(tags, `Expected a single og:image on ${path}`).toHaveLength(1)
         },
     )
+
+    test('enforces disabled routes, health check, security headers, and same-origin writes', async () => {
+        expect((await fetch('/api/content/posts')).status).toBe(404)
+        expect(
+            (
+                await fetch('/_vitehub/rpc', {
+                    method: 'POST',
+                    headers: {
+                        'content-type': 'application/json',
+                        origin: app.url.origin,
+                    },
+                    body: JSON.stringify({}),
+                })
+            ).status,
+        ).toBe(404)
+
+        const health = await fetch('/_vitehub/health')
+        expect(health.status).toBe(200)
+        expect(z.object({ ok: z.boolean() }).parse(await health.json()).ok).toBe(true)
+
+        const home = await fetch('/')
+        expect(home.status).toBe(200)
+        expect(home.headers.get('x-frame-options')).toBe('DENY')
+        expect(home.headers.get('permissions-policy')).toContain('camera=()')
+
+        const crossOriginWrite = await fetch('/_vitehub/forms/post', {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                cookie: admin.cookie,
+                origin: 'https://evil.example',
+            },
+            body: JSON.stringify({}),
+        })
+        expect(crossOriginWrite.status).toBe(403)
+    })
+
+    test('serves ViteHub content RSS, llms.txt, sitemap.md, markdown alternate, and MCP', async () => {
+        const rss = await fetch('/rss.xml')
+        expect(rss.status).toBe(200)
+        const rssText = await rss.text()
+        expect(rssText).toMatch(/<rss\b/u)
+        expect(rssText).toContain('Snapshot Cache Updated')
+
+        const llms = await fetch('/llms.txt')
+        expect(llms.status).toBe(200)
+        expect(await llms.text()).toContain('Liry24')
+
+        const llmsFull = await fetch('/llms-full.txt')
+        expect(llmsFull.status).toBe(200)
+        expect(await llmsFull.text()).toContain('Snapshot Cache Updated')
+
+        const sitemapMd = await fetch('/sitemap.md')
+        expect(sitemapMd.status).toBe(200)
+        expect(await sitemapMd.text()).toContain('/posts/snapshot-cache-test')
+
+        const postMd = await fetch('/posts/snapshot-cache-test.md')
+        expect(postMd.status).toBe(200)
+        expect(await postMd.text()).toContain('# Snapshot Cache Updated')
+
+        const mcp = await fetch('/mcp', {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                accept: 'application/json, text/event-stream',
+            },
+            body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'initialize',
+                params: {
+                    protocolVersion: '2025-11-25',
+                    capabilities: {},
+                    clientInfo: { name: 'test', version: '1.0.0' },
+                },
+            }),
+        })
+        expect(mcp.status).toBe(200)
+        const mcpRaw = await mcp.text()
+        const jsonPayload = mcpRaw.startsWith('{')
+            ? mcpRaw
+            : (mcpRaw
+                  .split(/\r?\n/u)
+                  .find((line) => line.startsWith('data:'))
+                  ?.slice(5)
+                  .trim() ?? '')
+        const mcpResult = z
+            .object({
+                result: z.object({ serverInfo: z.object({ name: z.string() }) }),
+            })
+            .parse(JSON.parse(jsonPayload))
+        expect(mcpResult.result.serverInfo.name).toBe('liry24.com')
+    })
+
+    test('draft preview cookie reveals unpublished drafts with private no-store headers until disabled', async () => {
+        await savePostDraft({ title: 'Draft Preview Only', slug: 'draft-preview-only' })
+
+        expect((await fetch('/posts/draft-preview-only')).status).toBe(404)
+        expect((await fetch('/api/posts/draft-preview-only')).status).toBe(404)
+
+        const enabled = await post('/api/admin/preview', {}, admin)
+        expect(enabled.status).toBe(200)
+        const setCookie =
+            enabled.headers
+                .getSetCookie()
+                .find((cookie) => cookie.startsWith('vitehub-content-preview=')) ??
+            enabled.headers.get('set-cookie')
+        expect(setCookie).toBeTruthy()
+        const cookiePair = setCookie!.split(';')[0]!
+
+        const previewHtml = await fetch('/posts/draft-preview-only', {
+            headers: { cookie: cookiePair },
+        })
+        expect(previewHtml.status).toBe(200)
+        expect(previewHtml.headers.get('cache-control')).toContain('no-store')
+        expect(await previewHtml.text()).toContain('Draft Preview Only')
+
+        const previewApi = await fetch('/api/posts/draft-preview-only', {
+            headers: { cookie: cookiePair },
+        })
+        expect(previewApi.status).toBe(200)
+        expect(previewApi.headers.get('cache-control')).toBe('private, no-store')
+
+        const disabled = await fetch('/api/admin/preview', {
+            method: 'DELETE',
+            headers: {
+                cookie: `${admin.cookie}; ${cookiePair}`,
+                origin: app.url.origin,
+            },
+        })
+        expect(disabled.status).toBe(200)
+
+        expect((await fetch('/posts/draft-preview-only')).status).toBe(404)
+    })
+
+    test('content edit leases block conflicting saves with 409 and allow them after release', async () => {
+        const created = await savePostDraft({ title: 'Lease Initial', slug: 'lease-conflict-post' })
+        const sessionA = '11111111-1111-4111-8111-111111111111'
+        const sessionB = '22222222-2222-4222-8222-222222222222'
+        const leaseStateSchema = z.object({ editing: z.boolean() })
+
+        const acquireA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'acquire', session: sessionA },
+            admin,
+        )
+        expect(acquireA.status).toBe(200)
+        expect(leaseStateSchema.parse(await acquireA.json()).editing).toBe(true)
+
+        const blockedB = await post(
+            '/_vitehub/forms/post',
+            {
+                id: created.id,
+                leaseSession: sessionB,
+                data: { title: 'Blocked Save', slug: created.slug },
+                body: 'Blocked',
+            },
+            admin,
+        )
+        expect(blockedB.status).toBe(409)
+
+        const allowedA = await post(
+            '/_vitehub/forms/post',
+            {
+                id: created.id,
+                leaseSession: sessionA,
+                data: { title: 'Allowed Save', slug: created.slug },
+                body: 'Allowed',
+            },
+            admin,
+        )
+        expect(allowedA.status).toBe(201)
+
+        const releaseA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'release', session: sessionA },
+            admin,
+        )
+        expect(releaseA.status).toBe(200)
+        expect(z.object({ released: z.boolean() }).parse(await releaseA.json()).released).toBe(true)
+
+        const acquireB = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'acquire', session: sessionB },
+            admin,
+        )
+        expect(acquireB.status).toBe(200)
+        expect(leaseStateSchema.parse(await acquireB.json()).editing).toBe(true)
+
+        const allowedB = await post(
+            '/_vitehub/forms/post',
+            {
+                id: created.id,
+                leaseSession: sessionB,
+                data: { title: 'Save After Release', slug: created.slug },
+                body: 'After release',
+            },
+            admin,
+        )
+        expect(allowedB.status).toBe(201)
+
+        await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'release', session: sessionB },
+            admin,
+        )
+    })
 })

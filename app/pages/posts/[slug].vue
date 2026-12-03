@@ -47,17 +47,29 @@ const siteOrigin = String(useRuntimeConfig().public.siteUrl || useRequestURL().o
     /\/+$/,
     '',
 )
-const canonicalUrl = computed(() =>
-    post.value?.url ? `${siteOrigin}${post.value.url}` : undefined,
+const seoTitle = computed(
+    () => data.value?.seo?.title?.trim() || data.value?.plainTitle || data.value?.title || 'Post',
 )
+const seoDescription = computed(
+    () => data.value?.seo?.description?.trim() || post.value?.description,
+)
+const canonicalUrl = computed(() => {
+    const custom = data.value?.seo?.canonical?.trim()
+    if (custom) {
+        if (custom.startsWith('/') && !custom.startsWith('//')) return `${siteOrigin}${custom}`
+        if (/^https?:\/\//iu.test(custom)) return custom
+    }
+    return post.value?.url ? `${siteOrigin}${post.value.url}` : undefined
+})
 
 useSeoMeta({
-    title: () => data.value?.plainTitle || data.value?.title || 'Post',
-    description: () => post.value?.description,
-    ogTitle: () => data.value?.plainTitle || data.value?.title || 'Post',
-    ogDescription: () => post.value?.description,
+    title: () => seoTitle.value,
+    description: () => seoDescription.value,
+    ogTitle: () => seoTitle.value,
+    ogDescription: () => seoDescription.value,
     ogType: 'article',
     ogUrl: () => canonicalUrl.value,
+    robots: () => (data.value?.seo?.noindex ? 'noindex' : undefined),
     articlePublishedTime: () => data.value?.date ?? undefined,
     articleModifiedTime: () => post.value?.updatedAt ?? undefined,
 })
@@ -135,7 +147,10 @@ useHead({
             <div class="flex w-full max-w-[65ch] flex-col gap-6">
                 <USeparator decorative class="my-4" />
 
-                <MarkdownDocument :value="post.document" class="px-1 *:first:mt-0 *:last:mb-0" />
+                <PostMarkdownDocument
+                    :value="post.document"
+                    class="px-1 *:first:mt-0 *:last:mb-0"
+                />
             </div>
         </UContainer>
     </UPage>

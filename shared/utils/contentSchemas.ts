@@ -4,6 +4,8 @@ import type { ArtImageReference, MediaReference } from '../types/content.js'
 import { gameColorPattern, gameSlugPattern } from './games.js'
 import { socialSlug } from './socials.js'
 
+export const leaseSessionSchema = z.string().regex(/^[a-zA-Z0-9_-]{8,128}$/)
+
 export const mediaReferenceSchema: z.ZodType<MediaReference> = z.object({
     pathname: z.string().min(1),
     contentType: z.string().optional(),
@@ -17,6 +19,14 @@ export const artImageSchema: z.ZodType<ArtImageReference> = z.object({
     depth: mediaReferenceSchema.optional(),
 })
 
+export const postSeoSchema = z.object({
+    title: z.string().optional(),
+    description: z.string().optional(),
+    image: mediaReferenceSchema.optional(),
+    canonical: z.string().optional(),
+    noindex: z.boolean().optional(),
+})
+
 export const postFieldsSchema = z.object({
     title: z.string().min(1),
     plainTitle: z.string().default(''),
@@ -28,6 +38,7 @@ export const postFieldsSchema = z.object({
     gameMentions: z.array(z.string()).default([]),
     authorUserId: z.string().optional(),
     order: z.number().default(0),
+    seo: postSeoSchema.optional(),
 })
 
 export const workFieldsSchema = z.object({

@@ -26,10 +26,38 @@ const activeTab = computed(() =>
 )
 const title = computed(() => activeTab.value?.title ?? activeTab.value?.label ?? 'Liry24')
 const showIgdbAttribution = computed(() => route.path === '/' || route.path.startsWith('/posts'))
+const previewActive = useState<boolean>('content-preview-active', () => false)
+const exitingPreview = ref(false)
+const exitPreview = async () => {
+    if (exitingPreview.value) return
+    exitingPreview.value = true
+    try {
+        await $fetch('/api/admin/preview', { method: 'DELETE' })
+        previewActive.value = false
+        window.location.reload()
+    } finally {
+        exitingPreview.value = false
+    }
+}
 </script>
 
 <template>
     <div class="group/layout flex min-h-dvh flex-col">
+        <div
+            v-if="previewActive"
+            role="status"
+            class="border-warning/40 bg-warning/10 text-default flex flex-wrap items-center justify-between gap-3 border-b px-5 py-2 text-sm sm:px-8 lg:px-12"
+        >
+            <span class="font-medium">Draft preview active — showing unpublished content.</span>
+            <UButton
+                label="Exit preview"
+                size="xs"
+                variant="outline"
+                color="neutral"
+                :loading="exitingPreview"
+                @click="exitPreview"
+            />
+        </div>
         <MotionConfig
             :transition="{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }"
             reduced-motion="user"

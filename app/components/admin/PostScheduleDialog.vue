@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContentSchedule } from '@vite-hub/content'
+import type { ContentSchedule } from 'vite-hub/content'
 
 const open = defineModel<boolean>('open', { required: true })
 const props = withDefaults(

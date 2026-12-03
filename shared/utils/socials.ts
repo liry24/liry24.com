@@ -13,8 +13,12 @@ const reserved = new Set([
     'favicon.ico',
     'robots.txt',
     'sitemap.xml',
+    'sitemap.md',
+    'rss.xml',
     'llms.txt',
     'llms-full.txt',
+    'index.md',
+    'mcp',
 ])
 
 const hasControlOrWhitespace = (value: string): boolean => {
