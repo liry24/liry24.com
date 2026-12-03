@@ -342,13 +342,6 @@ export default defineNuxtConfig({
                 global: false,
             },
             {
-                name: 'Special Gothic Expanded One',
-                weights: [400],
-                provider: 'google',
-                preload: true,
-                global: true,
-            },
-            {
                 name: 'Instrument Serif',
                 weights: [400],
                 styles: ['normal', 'italic'],
