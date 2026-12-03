@@ -100,7 +100,6 @@ test('canAutoRotateShowcase pauses while loading or when interrupted and resumes
         slideLoadState: 'loaded' as ShowcaseSlideLoadState,
         hovered: false,
         focused: false,
-        manuallyPaused: false,
         documentHidden: false,
         reducedMotion: false,
     }
@@ -111,7 +110,6 @@ test('canAutoRotateShowcase pauses while loading or when interrupted and resumes
     expect(canAutoRotateShowcase({ ...base, slideCount: 1 })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, hovered: true })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, focused: true })).toBe(false)
-    expect(canAutoRotateShowcase({ ...base, manuallyPaused: true })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, documentHidden: true })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, reducedMotion: true })).toBe(false)
 })

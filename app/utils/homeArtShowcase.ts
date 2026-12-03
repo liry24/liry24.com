@@ -35,7 +35,6 @@ export interface ShowcaseAutoRotateInput {
     slideLoadState: ShowcaseSlideLoadState
     hovered: boolean
     focused: boolean
-    manuallyPaused: boolean
     documentHidden: boolean
     reducedMotion: boolean
 }
@@ -53,7 +52,6 @@ export function canAutoRotateShowcase(input: ShowcaseAutoRotateInput): boolean {
         input.slideLoadState !== 'loading' &&
         !input.hovered &&
         !input.focused &&
-        !input.manuallyPaused &&
         !input.documentHidden &&
         !input.reducedMotion
     )
