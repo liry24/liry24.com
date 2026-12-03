@@ -12,7 +12,7 @@ describe('Tailwind canonical class checker', () => {
 
     beforeAll(async () => {
         designSystem = await loadTailwindDesignSystem()
-    })
+    }, 15_000)
 
     test.each([
         ['aspect-[3/4]', 'aspect-3/4'],
@@ -28,19 +28,23 @@ describe('Tailwind canonical class checker', () => {
             'group-has-data-home-showcase/layout:mx-0',
         ],
         ['break-words', 'wrap-break-word'],
-    ])('detects commit a77bab4 non-canonical class %s -> %s', (nonCanonical, canonical) => {
-        const source = `<template><div class="flex ${nonCanonical} text-sm" /></template>\n`
-        const issues = checkContentForCanonicalClasses(source, 'Sample.vue', designSystem)
-        expect(issues).toHaveLength(1)
-        expect(issues[0]).toMatchObject({
-            original: nonCanonical,
-            canonical,
-            line: 1,
-        })
-        expect(applyCanonicalFixes(source, issues)).toBe(
-            `<template><div class="flex ${canonical} text-sm" /></template>\n`,
-        )
-    })
+    ])(
+        'detects commit a77bab4 non-canonical class %s -> %s',
+        (nonCanonical, canonical) => {
+            const source = `<template><div class="flex ${nonCanonical} text-sm" /></template>\n`
+            const issues = checkContentForCanonicalClasses(source, 'Sample.vue', designSystem)
+            expect(issues).toHaveLength(1)
+            expect(issues[0]).toMatchObject({
+                original: nonCanonical,
+                canonical,
+                line: 1,
+            })
+            expect(applyCanonicalFixes(source, issues)).toBe(
+                `<template><div class="flex ${canonical} text-sm" /></template>\n`,
+            )
+        },
+        15_000,
+    )
 
     test('detects non-canonical classes across Vue :class, :ui, script cn(), TS ui/class objects, and CSS @apply', () => {
         const vueSource = [

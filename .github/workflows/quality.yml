@@ -2,6 +2,7 @@ name: PR quality
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [dev, 'renovate/**']
   workflow_dispatch:
@@ -20,6 +21,19 @@ env:
 jobs:
   checks:
     name: ${{ matrix.name }}
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.action == 'ready_for_review' &&
+        github.event.pull_request.head.ref == 'dev' &&
+        github.event.pull_request.base.ref == 'main'
+      ) || (
+        github.event.action != 'ready_for_review' &&
+        !(
+          github.event.pull_request.draft &&
+          github.event.pull_request.head.ref == 'dev' &&
+          github.event.pull_request.base.ref == 'main'
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -58,6 +72,19 @@ jobs:
 
   worker-build:
     name: Worker build
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.action == 'ready_for_review' &&
+        github.event.pull_request.head.ref == 'dev' &&
+        github.event.pull_request.base.ref == 'main'
+      ) || (
+        github.event.action != 'ready_for_review' &&
+        !(
+          github.event.pull_request.draft &&
+          github.event.pull_request.head.ref == 'dev' &&
+          github.event.pull_request.base.ref == 'main'
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -111,7 +138,21 @@ jobs:
 
   mutation:
     name: Mutation (diff pilot)
-    if: github.event_name == 'pull_request'
+    if: >-
+      github.event_name == 'pull_request' && (
+        (
+          github.event.action == 'ready_for_review' &&
+          github.event.pull_request.head.ref == 'dev' &&
+          github.event.pull_request.base.ref == 'main'
+        ) || (
+          github.event.action != 'ready_for_review' &&
+          !(
+            github.event.pull_request.draft &&
+            github.event.pull_request.head.ref == 'dev' &&
+            github.event.pull_request.base.ref == 'main'
+          )
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -185,7 +226,7 @@ jobs:
   accessibility:
     name: Accessibility audit
     needs: accessibility-shards
-    if: always()
+    if: always() && needs.accessibility-shards.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
