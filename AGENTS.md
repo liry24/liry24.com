@@ -18,6 +18,7 @@
 - **Production freeze**: Never modify `main`, production D1 (`liry24-com`), production R2 (`liry24-com`), or Cloudflare Workers Builds `production_settings` without explicit user approval after verifying on `https://dev-liry24-com.liry.workers.dev`.
 - **Cloudflare CLI**: Prefer `cf` for Cloudflare inspections and changes. Use `wrangler` only when `cf` cannot perform the operation or when validating the Nitro-generated Wrangler config.
 - **Custom domain preview routing**: Keep `previews_enabled` omitted on the `liry24.com` route in `nuxt.config.ts` so preview routes never intercept sibling subdomains (`sso.liry24.com`, `memo.liry24.com`, `images.liry24.com`).
+- **Release PR workflow**: Pushes to `dev` automatically open or update a Draft PR to `main` via `.github/workflows/release-pr.yml`. Mark it ready for review to run `PR quality`, and merge `dev` into `main` with a merge commit (never squash `dev` into `main`; feature PRs into `dev` remain squash-only).
 
 ## Verification
 
