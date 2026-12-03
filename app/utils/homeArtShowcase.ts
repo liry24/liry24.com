@@ -1,7 +1,18 @@
 export const HOME_ART_SHOWCASE_INTERVAL_MS = 5000
-export const HOME_ART_SHOWCASE_WIDTHS = [480, 768, 1080, 1440, 1920] as const
+// Capped at 2048px to match img-auto-parallax's MAX_COLOUR_SIDE: larger sources are downscaled before WebGL upload.
+export const HOME_ART_SHOWCASE_WIDTHS = [480, 768, 1080, 1440, 2048] as const
 export const HOME_ART_SHOWCASE_MAX_HEIGHT = 2048
-export const HOME_ART_SHOWCASE_SIZES = '(max-width: 1023px) 100vw, min(46vw, 1031px)'
+/**
+ * Rendered width of an `object-cover` slide, assuming landscape artwork up to 16:9.
+ * The slot is portrait on phones and desktop, so landscape art fills the slot height and
+ * overflows its width; describing only the slot width makes browsers pick an upscaled candidate.
+ * Derived from HomeArtShowcase.vue (page gutters ignored, so slightly generous):
+ * - < 640px: `aspect-4/5 max-h-120` → height min(125vw, 480px) × 16/9
+ * - 640–1023px: `aspect-16/10 max-h-112` → max(width, min(62.5vw, 448px) × 16/9)
+ * - ≥ 1024px: `w-[46%]` of `max-w-560` × `h-dvh` → max(min(46vw, 1031px), 100vh × 16/9)
+ */
+export const HOME_ART_SHOWCASE_SIZES =
+    '(max-width: 639px) min(223vw, 854px), (max-width: 1023px) max(100vw, min(112vw, 797px)), max(min(46vw, 1031px), 178vh)'
 
 export type ShowcaseImageModifiers = {
     width: number
@@ -24,7 +35,6 @@ export interface ShowcaseAutoRotateInput {
     slideLoadState: ShowcaseSlideLoadState
     hovered: boolean
     focused: boolean
-    manuallyPaused: boolean
     documentHidden: boolean
     reducedMotion: boolean
 }
@@ -42,7 +52,6 @@ export function canAutoRotateShowcase(input: ShowcaseAutoRotateInput): boolean {
         input.slideLoadState !== 'loading' &&
         !input.hovered &&
         !input.focused &&
-        !input.manuallyPaused &&
         !input.documentHidden &&
         !input.reducedMotion
     )
