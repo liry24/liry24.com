@@ -3,6 +3,7 @@ import { parseMarkdown } from 'comark/parse'
 import { expect, test } from 'vitest'
 
 import { parsePostDescription, postCards } from '../server/utils/postCards'
+import { postMarkdownPlugins } from '../server/utils/postMarkdown'
 import type { PostItem } from '../shared/types/content'
 import { postMarkdownSecurity } from '../shared/utils/postMarkdown'
 
@@ -176,4 +177,87 @@ test('the introductory paragraph keeps sanitized inline game mentions and links'
             ['a', {}, 'link'],
         ],
     ])
+})
+
+test('comark-ui post preset renders rich blocks safely and still strips XSS and disallowed tags', async () => {
+    const richPost = [
+        'Introductory paragraph.',
+        '',
+        '> [!NOTE]',
+        '> Important callout',
+        '',
+        '::tabs',
+        ':::tabs-item{label="Tab 1"}',
+        'Tab content',
+        ':::',
+        '::',
+        '',
+        '::steps',
+        '### First step',
+        'Step body',
+        '::',
+        '',
+        '::card{title="Card" to="/works"}',
+        'Card body',
+        '::',
+        '',
+        '::details{summary="More"}',
+        'Details body',
+        '::',
+        '',
+        '::file-tree',
+        '```',
+        'src/',
+        '  index.ts',
+        '```',
+        '::',
+        '',
+        '```mermaid',
+        'flowchart LR',
+        '    A[Start] --> B[Done]',
+        '```',
+        '',
+        '<script>globalThis.auditMarker = 1</script>',
+        '<iframe src="https://example.invalid"></iframe>',
+        '<a href="javascript:marker()" onclick="marker()">Unsafe</a>',
+        '<span :as="\'"script"\'">Override</span>',
+        '::admin-form-post-editor',
+        '::',
+        '::diagram',
+        'graph TD; A-->B',
+        '::',
+    ].join('\n')
+
+    const tree = await parseMarkdown(richPost, {
+        plugins: postMarkdownPlugins,
+        autoClose: false,
+    })
+    const tags: Array<string> = []
+    const collect = (nodes: Array<Node>) => {
+        for (const node of nodes) {
+            if (typeof node === 'string' || node[0] === null) continue
+            const [tag, props, ...children] = node
+            tags.push(tag.toLowerCase())
+            for (const [name, value] of Object.entries(props)) {
+                expect(name).not.toMatch(/^(on|@|v-on:)|srcdoc|innerhtml/iu)
+                if (['href', 'src', 'to'].includes(name.toLowerCase()))
+                    expect(String(value)).not.toMatch(/javascript|data:/iu)
+            }
+            for (const forbidden of ['as', ':as', ':to', ':href', ':src'])
+                expect(props).not.toHaveProperty(forbidden)
+            collect(children)
+        }
+    }
+    collect(tree.nodes)
+
+    for (const blocked of ['script', 'iframe', 'admin-form-post-editor', 'diagram'])
+        expect(tags).not.toContain(blocked)
+
+    expect(tags.some((tag) => tag.includes('callout') || tag === 'blockquote')).toBe(true)
+    expect(tags).toContain('tabs')
+    expect(tags).toContain('steps')
+    expect(tags).toContain('card')
+    expect(tags).toContain('disclosure')
+    expect(tags.some((tag) => tag.includes('file-tree'))).toBe(true)
+    expect(tags.some((tag) => tag === 'pele' || tag.includes('mermaid'))).toBe(true)
 })

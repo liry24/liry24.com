@@ -120,6 +120,36 @@ export function gameTitleParts(title: string): Array<TitlePart> {
     return parts
 }
 
+export function expandGameMentionsInText(
+    source: string,
+    namesBySlug: ReadonlyMap<string, string>,
+): string {
+    return gameTitleParts(source)
+        .map((part) => (part.slug ? (namesBySlug.get(part.slug) ?? part.slug) : part.text))
+        .join('')
+}
+
+export function expandGameMentionsInMarkdown(
+    markdown: string,
+    namesBySlug: ReadonlyMap<string, string>,
+): string {
+    const lines = markdown.split(/\r?\n/)
+    let activeFence: string | null = null
+    return lines
+        .map((line) => {
+            const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line)
+            if (fenceMatch?.[1]) {
+                const marker = fenceMatch[1]
+                if (!activeFence) activeFence = marker
+                else if (marker[0] === activeFence[0] && marker.length >= activeFence.length)
+                    activeFence = null
+                return line
+            }
+            return activeFence ? line : expandGameMentionsInText(line, namesBySlug)
+        })
+        .join('\n')
+}
+
 export async function postGameSlugs(title: string, content: string): Promise<Array<string>> {
     const slugs = gameTitleParts(title).flatMap((part) => (part.slug ? [part.slug] : []))
     const document = await parseMarkdown(content, {

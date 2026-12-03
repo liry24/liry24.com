@@ -12,6 +12,10 @@ export default defineEventHandler(async (event) => {
     const output = match?.[1] ? formatToWsrv.get(match[1].toLowerCase()) : undefined
     if (!output) return
 
+    const clientKey =
+        event.req.headers.get('cf-connecting-ip') || getRequestIP(event) || 'anonymous'
+    await requireRateLimit(event.req, 'avatar', { limit: 60, window: '60s', key: clientKey })
+
     const query = getQuery(event)
     const rawSize =
         typeof query.size === 'string'

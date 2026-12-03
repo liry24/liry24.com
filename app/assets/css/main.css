@@ -53,4 +53,6 @@
 
 html {
     @apply scroll-smooth;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-bg-accented) var(--ui-bg);
 }

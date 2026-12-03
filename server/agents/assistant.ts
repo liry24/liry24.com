@@ -4,10 +4,11 @@ import type { LanguageModel } from 'ai'
 import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test'
 import { log } from 'evlog'
 import { defineAgent } from 'vite-hub/agent'
-import { content } from 'vite-hub/agent/capabilities'
+import { budget, content, usage } from 'vite-hub/agent/capabilities'
 import { authenticated } from 'vite-hub/auth/agent'
 import { webChat } from 'vite-hub/channels/adapters'
 
+import { editorialContext } from '../capabilities/editorialContext.js'
 import { iconify } from '../capabilities/iconify.js'
 
 function createOfflineMockModel(): MockLanguageModelV4 {
@@ -96,7 +97,13 @@ export default defineAgent({
         message: 'Sign in as the site owner to use the editorial assistant.',
         source: async ({ request }) => (request ? resolveAdminSession(request) : null),
     }),
-    capabilities: [content(), iconify],
+    capabilities: [
+        content(),
+        iconify,
+        editorialContext,
+        budget({ tokens: { total: 100_000 }, mode: 'enforce', pricing: false }),
+        usage({ pricing: false }),
+    ],
     channels: {
         web: webChat({
             route: {
@@ -113,6 +120,7 @@ export default defineAgent({
             'You can inspect, draft, update, publish, and schedule documents across the site collections:',
             'posts, works, arts, careers, skills, gameStats, and socials.',
             'Use searchIcons with a short English keyword or brand name to verify Iconify IDs before suggesting or setting an icon for a work, skill, or social link. Reuse IDs already verified in this conversation.',
+            'Use listSavedGames, searchIgdbGames, and listUploadedMedia to inspect saved games, IGDB titles, and uploaded media before drafting or updating posts and portfolio entries.',
             'Always save changes as drafts first, verify fields match collection schemas, and ask for explicit confirmation before publishing or scheduling.',
         ].join('\n'),
         execution: {

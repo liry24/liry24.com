@@ -1,0 +1,4 @@
+{
+    "extends": "./tsconfig.tests.json",
+    "contentMappers": [{ "package": "vize", "extensions": [".vue"] }]
+}

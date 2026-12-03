@@ -48,8 +48,8 @@ const clippedDescription = computed(() => {
 
         <div class="relative flex items-center">
             <span
-                class="text-4xl tracking-tight text-white"
-                style="font-family: 'Special Gothic Expanded One'"
+                class="text-5xl tracking-tight text-white"
+                style="font-family: 'Instrument Serif'"
             >
                 Liry24
             </span>

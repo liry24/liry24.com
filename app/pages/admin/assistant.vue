@@ -1,15 +1,49 @@
 <script setup lang="ts">
-import type { PromptInputSubmit } from '@vite-hub/ui'
+import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'
+import type { PromptInputSubmitEvent } from 'vite-hub/ui'
 
 import 'vite-hub/ui/styles.css'
 
 const input = ref('')
 const agent = useAgent('assistant')
-const { messages, status, error, sendMessage, stop, clearError } = useChat(agent)
+const { messages, status, error, sendMessage, stop, clearError, addToolApprovalResponse } = useChat(
+    agent,
+    {
+        sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    },
+)
+const decidedApprovals = reactive(new Set<string>())
+
+function extractApprovalId(part: unknown): string | undefined {
+    if (typeof part !== 'object' || part === null || !('approval' in part)) return undefined
+
+    const { approval } = part
+    if (typeof approval !== 'object' || approval === null || !('id' in approval)) return undefined
+
+    return typeof approval.id === 'string' && approval.id ? approval.id : undefined
+}
+
+async function respondToToolApproval(part: unknown, approved: boolean) {
+    const approvalId = extractApprovalId(part)
+    if (!approvalId || decidedApprovals.has(approvalId)) return
+
+    decidedApprovals.add(approvalId)
+    try {
+        await addToolApprovalResponse({ id: approvalId, approved })
+    } catch (error_) {
+        decidedApprovals.delete(approvalId)
+        throw error_
+    }
+}
+
+function isApprovalDecided(part: unknown): boolean {
+    const approvalId = extractApprovalId(part)
+    return !approvalId || decidedApprovals.has(approvalId)
+}
 
 const busy = computed(() => status.value === 'submitted' || status.value === 'streaming')
 
-const handleSubmit = async (payload: PromptInputSubmit) => {
+const handleSubmit = async (payload: PromptInputSubmitEvent) => {
     const text = payload.text.trim()
     if (!text && payload.files.length === 0) return
 
@@ -83,7 +117,48 @@ useHead({ title: 'Assistant' })
                         Ask agent to inspect collections, draft posts, or prepare updates.
                     </p>
                 </div>
-                <Chat v-else :messages="messages" :status="status" />
+                <Chat v-else :messages="messages" :status="status">
+                    <template #tool="step">
+                        <div
+                            v-if="step.status === 'waiting' && extractApprovalId(step.part)"
+                            role="group"
+                            :aria-label="`Tool approval for ${step.title}`"
+                            class="border-default bg-elevated my-1.5 flex flex-col gap-3 rounded-lg border p-3 text-sm"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-highlighted font-medium">{{ step.title }}</span>
+                                <UBadge label="Needs approval" color="warning" variant="subtle" />
+                            </div>
+                            <div
+                                v-for="(val, idx) in step.values"
+                                :key="`${step.id}-val-${idx}`"
+                                class="flex flex-col gap-1"
+                            >
+                                <span class="text-muted text-xs font-medium">{{ val.label }}</span>
+                                <pre
+                                    class="border-default bg-default text-default overflow-x-auto rounded border p-2 font-mono text-xs"
+                                ><code>{{ val.text }}</code></pre>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-end gap-2">
+                                <UButton
+                                    label="Deny"
+                                    variant="outline"
+                                    color="neutral"
+                                    size="xs"
+                                    :disabled="busy || isApprovalDecided(step.part)"
+                                    @click="respondToToolApproval(step.part, false)"
+                                />
+                                <UButton
+                                    label="Approve"
+                                    color="primary"
+                                    size="xs"
+                                    :disabled="busy || isApprovalDecided(step.part)"
+                                    @click="respondToToolApproval(step.part, true)"
+                                />
+                            </div>
+                        </div>
+                    </template>
+                </Chat>
             </div>
 
             <PromptInput

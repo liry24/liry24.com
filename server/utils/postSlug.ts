@@ -1,5 +1,5 @@
-import type { ContentDocument } from '@vite-hub/content'
 import { sql } from 'drizzle-orm'
+import type { ContentDocument, ContentWriteOptions } from 'vite-hub/content'
 
 import content from '#server/content'
 
@@ -51,7 +51,7 @@ function postPublishAIEnabled() {
     return !import.meta.dev && env.APP_ENV === 'production' && env.LIRY24_POST_PUBLISH_AI === 'true'
 }
 
-export async function preparePostSlug(post: ContentDocument<PostData>) {
+export async function preparePostSlug(post: ContentDocument<PostData>, session?: string) {
     const posts = content.collection('posts')
     const [drafts, published] = await Promise.all([
         listAllCollectionItems(posts, 'draft'),
@@ -93,10 +93,12 @@ export async function preparePostSlug(post: ContentDocument<PostData>) {
 
     if (!generateSlugOnPublish) return post.digest
 
+    const writeOptions: ContentWriteOptions = { ifDigest: post.digest }
+    if (session) writeOptions.session = session
     const saved = await posts.save(
         post.id,
         { data: { ...data, slug }, body: post.body },
-        { ifDigest: post.digest },
+        writeOptions,
     )
     return saved.digest
 }

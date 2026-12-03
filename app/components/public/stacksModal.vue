@@ -61,11 +61,6 @@ const logos = computed(() => [
         href: 'https://motion.dev',
     },
     {
-        name: 'Turso',
-        logo: isLight.value ? 'turso-light' : 'turso-dark',
-        href: 'https://turso.tech',
-    },
-    {
         name: 'Drizzle ORM',
         logo: isLight.value ? 'drizzle-orm_light' : 'drizzle-orm_dark',
         href: 'https://orm.drizzle.team',
@@ -81,34 +76,19 @@ const logos = computed(() => [
         href: 'https://zod.dev',
     },
     {
+        name: 'Cloudflare',
+        logo: 'cloudflare',
+        href: 'https://cloudflare.com',
+    },
+    {
         name: 'GitHub',
         logo: isLight.value ? 'github_light' : 'github_dark',
         href: 'https://github.com',
     },
     {
-        name: 'Vercel',
-        logo: isLight.value ? 'vercel' : 'vercel_dark',
-        href: 'https://vercel.com',
-    },
-    {
-        name: 'Turborepo',
-        logo: isLight.value ? 'turborepo-icon-light' : 'turborepo-icon-dark',
-        href: 'https://turborepo.com',
-    },
-    {
         name: 'Visual Studio Code',
         logo: 'vscode',
         href: 'https://code.visualstudio.com',
-    },
-    {
-        name: 'Antigravity',
-        logo: 'antigravity',
-        href: 'https://antigravity.google',
-    },
-    {
-        name: 'Raycast',
-        logo: 'raycast',
-        href: 'https://raycast.com',
     },
     {
         name: 'svgl',
@@ -123,9 +103,7 @@ const logos = computed(() => [
         <slot />
 
         <template #content>
-            <span class="font-[Special_Gothic_Expanded_One] text-3xl leading-none text-nowrap">
-                stacks
-            </span>
+            <span class="font-[Instrument_Serif] text-3xl leading-none text-nowrap"> stacks </span>
 
             <div class="flex flex-wrap items-center justify-center gap-8">
                 <UTooltip

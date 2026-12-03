@@ -15,7 +15,7 @@ defineEmits<{ search: [event: MouseEvent] }>()
                 />
             </span>
             <div class="min-w-0 flex-1">
-                <p class="font-semibold break-words">{{ data.label || 'Link label' }}</p>
+                <p class="font-semibold wrap-break-word">{{ data.label || 'Link label' }}</p>
                 <p v-if="data.href" class="text-muted mt-0.5 truncate text-sm">{{ data.href }}</p>
             </div>
             <Icon

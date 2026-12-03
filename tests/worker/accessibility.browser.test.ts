@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 
-import { chromium } from 'playwright-core'
-import type { Browser, Page } from 'playwright-core'
+import { chromium } from 'playwright'
+import type { Browser, Page } from 'playwright'
 import { expect, test } from 'vitest'
 
 import { scanAccessibility, waitForNuxtReady } from '../helpers/accessibility'
@@ -49,9 +49,21 @@ const gameStatsTrigger = (page: Page, name = 'VALORANT') =>
         .getByRole('button', { name: new RegExp(name, 'i') })
         .and(page.locator('[aria-haspopup="dialog"]'))
 
+const auditProfiles = [
+    { colorScheme: 'light', reducedMotion: 'no-preference' },
+    { colorScheme: 'dark', reducedMotion: 'reduce' },
+] as const
+
 test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
     'public and admin UI meet WCAG 2.2 A/AA, mobile navigation, and reduced-motion requirements',
     async () => {
+        const selectedColor = process.env.LIRY24_TEST_ACCESSIBILITY_COLOR_SCHEME
+        const profiles = auditProfiles.filter(
+            ({ colorScheme }) => selectedColor === undefined || colorScheme === selectedColor,
+        )
+        if (!profiles.length)
+            throw new Error('LIRY24_TEST_ACCESSIBILITY_COLOR_SCHEME must be light or dark')
+
         const app = await builtWorker({ env: { NUXT_PUBLIC_IMAGES_DOMAIN: '' } })
         let browser: Browser | undefined
         const errors: Array<string> = []
@@ -64,14 +76,18 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
             const sessionCookies = toPlaywrightCookies(admin.cookie, app.url)
             const violations: Array<Awaited<ReturnType<typeof scanAccessibility>>[number]> = []
 
-            for (const colorScheme of ['light', 'dark'] as const) {
+            for (const { colorScheme } of profiles) {
                 await app.env.DB.prepare('DELETE FROM rate_limit').run()
+                let checkingPublicRoutes = false
+                const publicModelRequests: Array<string> = []
                 const auditContext = await browser.newContext({
                     colorScheme,
                     viewport: { width: 1280, height: 900 },
                 })
                 await auditContext.route('**/*', (route) => {
                     const url = route.request().url()
+                    if (checkingPublicRoutes && /\.(?:onnx|wasm)(?:\?|$)/iu.test(url))
+                        publicModelRequests.push(url)
                     if (url === VALORANT_IGDB_COVER || url === VALORANT_IGDB_THUMB) {
                         return route.fulfill({
                             status: 200,
@@ -198,9 +214,15 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                     await expectFocus(apex)
                 }
 
+                checkingPublicRoutes = true
                 await visit('/')
                 const stats = gameStatsTrigger(auditPage)
                 await stats.waitFor()
+                await auditPage.locator('[data-home-showcase]').waitFor()
+                const desktopFits = await auditPage.evaluate(
+                    () => document.documentElement.scrollWidth <= window.innerWidth,
+                )
+                expect(desktopFits, 'Desktop home page has no horizontal overflow').toBe(true)
                 await scan('home')
                 await scanGameStatsViewer()
                 const dialog = auditPage.getByRole('dialog')
@@ -250,6 +272,7 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                     .waitFor()
                 await scan('post-detail')
 
+                checkingPublicRoutes = false
                 await auditContext.clearCookies()
                 await visit('/admin?pocket-id-error=1', 403)
                 await auditPage
@@ -357,10 +380,31 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                 await auditPage.keyboard.press('Escape')
                 await dialog.waitFor({ state: 'hidden' })
 
+                checkingPublicRoutes = true
                 await visit('/')
                 await stats.waitFor()
+                await auditPage.locator('[data-home-showcase]').waitFor()
+                const mobileFits = await auditPage.evaluate(
+                    () => document.documentElement.scrollWidth <= window.innerWidth,
+                )
+                expect(mobileFits, 'Mobile home page has no horizontal overflow').toBe(true)
                 await scan('home')
                 await scanGameStatsViewer()
+
+                // Verify client-side navigation between / and /arts settles cleanly without horizontal overflow.
+                await auditPage
+                    .getByRole('navigation', { name: 'Primary' })
+                    .locator('a[href="/arts"]')
+                    .click()
+                await waitForNuxtReady(auditPage)
+                await artworkControls(auditPage).card.waitFor()
+                await auditPage
+                    .getByRole('navigation', { name: 'Primary' })
+                    .locator('a[href="/"]')
+                    .click()
+                await waitForNuxtReady(auditPage)
+                await stats.waitFor()
+                await auditPage.locator('[data-home-showcase]').waitFor()
 
                 await visit('/arts')
                 await scanArtViewer()
@@ -371,16 +415,20 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
                 await visit(POST_PATH)
                 await scan('post-detail')
 
+                checkingPublicRoutes = false
                 await visit('/admin/posts/new')
                 await scan('post-editor')
                 await editor.locator('button[data-slot="toggle"][aria-expanded="false"]').click()
                 await dialog.locator('a[href="/admin/skills"]').waitFor()
                 await scan('admin-navigation')
 
+                expect(publicModelRequests, 'Public pages never fetch ONNX or WASM assets').toEqual(
+                    [],
+                )
                 await auditContext.close()
             }
 
-            for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+            for (const { reducedMotion } of profiles) {
                 const motionContext = await browser.newContext({
                     reducedMotion,
                     viewport: { width: 1280, height: 900 },

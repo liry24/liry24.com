@@ -77,6 +77,7 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
                     '/_vitehub/forms/post',
                     '/api/admin/content/publish',
                     '/api/admin/media',
+                    '/api/admin/posts/preview',
                     '/_vitehub/agents/assistant/chat',
                 ])
                     expect((await post(path, {}, session)).status, path).toBe(status)
@@ -84,22 +85,108 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         },
     )
 
-    test('uploaded media can be downloaded without an admin session', async () => {
+    test.each([
+        ['arts', /^sample-[0-9a-f-]{36}\.png$/u],
+        ['art-depths', /^art-depths\/sample-[0-9a-f-]{36}\.png$/u],
+        ['posts', /^posts\/[0-9a-f-]{36}-sample\.png$/u],
+    ])(
+        'uploads to %s are stored under the expected key and served publicly',
+        async (folder, key) => {
+            const bytes = new Uint8Array(await readFile('tests/fixtures/accessibility-artwork.png'))
+            const form = new FormData()
+            form.append('file', new File([bytes], 'sample.png', { type: 'image/png' }))
+            form.append('folder', folder)
+            const upload = await fetch('/api/admin/media', {
+                method: 'POST',
+                ...(await multipartRequest(form, admin)),
+            })
+            expect(upload.status, await upload.clone().text()).toBe(200)
+            const { pathname } = z.object({ pathname: z.string() }).parse(await upload.json())
+            expect(pathname).toMatch(key)
+            const download = await fetch(
+                `/media/${pathname.split('/').map(encodeURIComponent).join('/')}`,
+            )
+            expect(download.status).toBe(200)
+            expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes)
+        },
+    )
+
+    test('art-depths upload rejects non-PNG files', async () => {
         const bytes = new Uint8Array(await readFile('tests/fixtures/accessibility-artwork.png'))
         const form = new FormData()
-        form.append('file', new File([bytes], 'sample.png', { type: 'image/png' }))
-        form.append('folder', 'posts')
+        form.append('file', new File([bytes], 'sample.jpg', { type: 'image/jpeg' }))
+        form.append('folder', 'art-depths')
         const upload = await fetch('/api/admin/media', {
             method: 'POST',
             ...(await multipartRequest(form, admin)),
         })
-        expect(upload.status, await upload.clone().text()).toBe(200)
-        const { pathname } = z.object({ pathname: z.string() }).parse(await upload.json())
-        const download = await fetch(
-            `/media/${pathname.split('/').map(encodeURIComponent).join('/')}`,
+        expect(upload.status).toBe(400)
+    })
+
+    test('GET /api/portfolio/home aggregates published portfolio data with depth maps and ETag 304', async () => {
+        const artSlug = 'built-home-depth-art'
+        const saveArt = await post(
+            '/_vitehub/forms/art',
+            {
+                data: {
+                    title: 'Built Home Depth Art',
+                    slug: artSlug,
+                    images: [
+                        {
+                            pathname: 'built-home-art.png',
+                            contentType: 'image/png',
+                            depth: {
+                                pathname: 'art-depths/built-home-art-depth.png',
+                                contentType: 'image/png',
+                            },
+                        },
+                    ],
+                },
+            },
+            admin,
         )
-        expect(download.status).toBe(200)
-        expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes)
+        expect(saveArt.status, await saveArt.clone().text()).toBe(201)
+        const publishArt = await post(
+            '/api/admin/content/publish',
+            { action: 'publish', collection: 'arts', id: artSlug },
+            admin,
+        )
+        expect(publishArt.status, await publishArt.clone().text()).toBe(200)
+
+        const homeRes = await fetch('/api/portfolio/home')
+        expect(homeRes.status).toBe(200)
+        const etag = homeRes.headers.get('etag')
+        expect(etag).toBeTruthy()
+        const payload = z
+            .object({
+                arts: z.array(
+                    z.object({
+                        id: z.string(),
+                        data: z.object({
+                            slug: z.string(),
+                            images: z.array(
+                                z.object({
+                                    pathname: z.string(),
+                                    depth: z.object({ pathname: z.string() }).optional(),
+                                }),
+                            ),
+                        }),
+                    }),
+                ),
+                socials: z.array(z.unknown()),
+                careers: z.array(z.unknown()),
+                skills: z.array(z.unknown()),
+                gameStats: z.object({ items: z.array(z.unknown()), games: z.array(z.unknown()) }),
+                posts: z.object({ items: z.array(z.unknown()), total: z.number() }),
+            })
+            .parse(await homeRes.json())
+        const art = payload.arts.find((entry) => entry.data.slug === artSlug)
+        expect(art?.data.images[0]?.depth?.pathname).toBe('art-depths/built-home-art-depth.png')
+
+        const notModified = await fetch('/api/portfolio/home', {
+            headers: { 'if-none-match': etag! },
+        })
+        expect(notModified.status).toBe(304)
     })
 
     test('publish and schedule keep drafts separate from the public article', async () => {
@@ -443,4 +530,292 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
             expect(tags, `Expected a single og:image on ${path}`).toHaveLength(1)
         },
     )
+
+    test('enforces disabled routes, health check, security headers, and same-origin writes', async () => {
+        expect((await fetch('/api/content/posts')).status).toBe(404)
+        expect(
+            (
+                await fetch('/_vitehub/rpc', {
+                    method: 'POST',
+                    headers: {
+                        'content-type': 'application/json',
+                        origin: app.url.origin,
+                    },
+                    body: JSON.stringify({}),
+                })
+            ).status,
+        ).toBe(404)
+
+        const health = await fetch('/_vitehub/health')
+        expect(health.status).toBe(200)
+        expect(z.object({ ok: z.boolean() }).parse(await health.json()).ok).toBe(true)
+
+        const home = await fetch('/')
+        expect(home.status).toBe(200)
+        expect(home.headers.get('x-frame-options')).toBe('DENY')
+        expect(home.headers.get('permissions-policy')).toContain('camera=()')
+
+        const crossOriginWrite = await fetch('/_vitehub/forms/post', {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                cookie: admin.cookie,
+                origin: 'https://evil.example',
+            },
+            body: JSON.stringify({}),
+        })
+        expect(crossOriginWrite.status).toBe(403)
+    })
+
+    test('serves ViteHub content RSS, llms.txt, sitemap.md, markdown alternate, and MCP', async () => {
+        const rss = await fetch('/rss.xml')
+        expect(rss.status).toBe(200)
+        const rssText = await rss.text()
+        expect(rssText).toMatch(/<rss\b/u)
+        expect(rssText).toContain('Snapshot Cache Updated')
+
+        const llms = await fetch('/llms.txt')
+        expect(llms.status).toBe(200)
+        expect(await llms.text()).toContain('Liry24')
+
+        const llmsFull = await fetch('/llms-full.txt')
+        expect(llmsFull.status).toBe(200)
+        expect(await llmsFull.text()).toContain('Snapshot Cache Updated')
+
+        const sitemapMd = await fetch('/sitemap.md')
+        expect(sitemapMd.status).toBe(200)
+        expect(await sitemapMd.text()).toContain('/posts/snapshot-cache-test')
+
+        const postMd = await fetch('/posts/snapshot-cache-test.md')
+        expect(postMd.status).toBe(200)
+        expect(await postMd.text()).toContain('# Snapshot Cache Updated')
+
+        const mcp = await fetch('/mcp', {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                accept: 'application/json, text/event-stream',
+            },
+            body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'initialize',
+                params: {
+                    protocolVersion: '2025-11-25',
+                    capabilities: {},
+                    clientInfo: { name: 'test', version: '1.0.0' },
+                },
+            }),
+        })
+        expect(mcp.status).toBe(200)
+        const mcpRaw = await mcp.text()
+        const jsonPayload = mcpRaw.startsWith('{')
+            ? mcpRaw
+            : (mcpRaw
+                  .split(/\r?\n/u)
+                  .find((line) => line.startsWith('data:'))
+                  ?.slice(5)
+                  .trim() ?? '')
+        const mcpResult = z
+            .object({
+                result: z.object({ serverInfo: z.object({ name: z.string() }) }),
+            })
+            .parse(JSON.parse(jsonPayload))
+        expect(mcpResult.result.serverInfo.name).toBe('liry24.com')
+    })
+
+    test('draft preview cookie reveals unpublished drafts with private no-store headers until disabled', async () => {
+        await savePostDraft({ title: 'Draft Preview Only', slug: 'draft-preview-only' })
+
+        expect((await fetch('/posts/draft-preview-only')).status).toBe(404)
+        expect((await fetch('/api/posts/draft-preview-only')).status).toBe(404)
+
+        const enabled = await post('/api/admin/preview', {}, admin)
+        expect(enabled.status).toBe(200)
+        const setCookie =
+            enabled.headers
+                .getSetCookie()
+                .find((cookie) => cookie.startsWith('vitehub-content-preview=')) ??
+            enabled.headers.get('set-cookie')
+        expect(setCookie).toBeTruthy()
+        const cookiePair = setCookie!.split(';')[0]!
+
+        const previewHtml = await fetch('/posts/draft-preview-only', {
+            headers: { cookie: cookiePair },
+        })
+        expect(previewHtml.status).toBe(200)
+        expect(previewHtml.headers.get('cache-control')).toContain('no-store')
+        expect(await previewHtml.text()).toContain('Draft Preview Only')
+
+        const previewApi = await fetch('/api/posts/draft-preview-only', {
+            headers: { cookie: cookiePair },
+        })
+        expect(previewApi.status).toBe(200)
+        expect(previewApi.headers.get('cache-control')).toBe('private, no-store')
+
+        const disabled = await fetch('/api/admin/preview', {
+            method: 'DELETE',
+            headers: {
+                cookie: `${admin.cookie}; ${cookiePair}`,
+                origin: app.url.origin,
+            },
+        })
+        expect(disabled.status).toBe(200)
+
+        expect((await fetch('/posts/draft-preview-only')).status).toBe(404)
+    })
+
+    test('content edit leases block conflicting saves with 409 and allow them after release', async () => {
+        const created = await savePostDraft({ title: 'Lease Initial', slug: 'lease-conflict-post' })
+        const sessionA = '11111111-1111-4111-8111-111111111111'
+        const sessionB = '22222222-2222-4222-8222-222222222222'
+        const leaseStateSchema = z.object({ editing: z.boolean() })
+
+        const acquireA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'acquire', session: sessionA },
+            admin,
+        )
+        expect(acquireA.status).toBe(200)
+        expect(leaseStateSchema.parse(await acquireA.json()).editing).toBe(true)
+
+        const blockedB = await post(
+            '/_vitehub/forms/post',
+            {
+                id: created.id,
+                leaseSession: sessionB,
+                data: { title: 'Blocked Save', slug: created.slug },
+                body: 'Blocked',
+            },
+            admin,
+        )
+        expect(blockedB.status).toBe(409)
+
+        const allowedA = await post(
+            '/_vitehub/forms/post',
+            {
+                id: created.id,
+                leaseSession: sessionA,
+                data: { title: 'Allowed Save', slug: created.slug },
+                body: 'Allowed',
+            },
+            admin,
+        )
+        expect(allowedA.status).toBe(201)
+
+        const releaseA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'release', session: sessionA },
+            admin,
+        )
+        expect(releaseA.status).toBe(200)
+        expect(z.object({ released: z.boolean() }).parse(await releaseA.json()).released).toBe(true)
+
+        const acquireB = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'acquire', session: sessionB },
+            admin,
+        )
+        expect(acquireB.status).toBe(200)
+        expect(leaseStateSchema.parse(await acquireB.json()).editing).toBe(true)
+
+        const allowedB = await post(
+            '/_vitehub/forms/post',
+            {
+                id: created.id,
+                leaseSession: sessionB,
+                data: { title: 'Save After Release', slug: created.slug },
+                body: 'After release',
+            },
+            admin,
+        )
+        expect(allowedB.status).toBe(201)
+
+        await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'release', session: sessionB },
+            admin,
+        )
+    })
+
+    test('content edit leases gate publish/schedule slug writes and deletes with 409', async () => {
+        const created = await savePostDraft({ title: 'Lease Schedule Post' })
+        const sessionA = '33333333-3333-4333-8333-333333333333'
+        const sessionB = '44444444-4444-4444-8444-444444444444'
+        const futureAt = new Date(Date.now() + 86_400_000).toISOString()
+
+        const acquireA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'acquire', session: sessionA },
+            admin,
+        )
+        expect(acquireA.status).toBe(200)
+        expect(z.object({ editing: z.boolean() }).parse(await acquireA.json()).editing).toBe(true)
+
+        const blockedOmitted = await post(
+            '/api/admin/content/publish',
+            { action: 'schedule', collection: 'posts', id: created.id, at: futureAt },
+            admin,
+        )
+        expect(blockedOmitted.status).toBe(409)
+
+        const blockedB = await post(
+            '/api/admin/content/publish',
+            {
+                action: 'schedule',
+                collection: 'posts',
+                id: created.id,
+                at: futureAt,
+                leaseSession: sessionB,
+            },
+            admin,
+        )
+        expect(blockedB.status).toBe(409)
+
+        const blockedDelete = await fetch(`/api/admin/content/posts/${created.id}`, {
+            method: 'DELETE',
+            headers: {
+                ...admin,
+                origin: app.url.origin,
+            },
+        })
+        expect(blockedDelete.status).toBe(409)
+
+        const allowedA = await post(
+            '/api/admin/content/publish',
+            {
+                action: 'schedule',
+                collection: 'posts',
+                id: created.id,
+                at: futureAt,
+                leaseSession: sessionA,
+            },
+            admin,
+        )
+        expect(allowedA.status, await allowedA.clone().text()).toBe(200)
+        const scheduled = z.object({ schedule: scheduleSchema }).parse(await allowedA.json())
+
+        const unscheduled = await post(
+            '/api/admin/content/publish',
+            { action: 'unschedule', scheduleId: scheduled.schedule.id },
+            admin,
+        )
+        expect(unscheduled.status).toBe(200)
+
+        const releaseA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'release', session: sessionA },
+            admin,
+        )
+        expect(releaseA.status).toBe(200)
+
+        const allowedDelete = await fetch(`/api/admin/content/posts/${created.id}`, {
+            method: 'DELETE',
+            headers: {
+                ...admin,
+                origin: app.url.origin,
+            },
+        })
+        expect(allowedDelete.status).toBe(200)
+    })
 })

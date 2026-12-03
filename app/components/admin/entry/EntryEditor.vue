@@ -21,6 +21,7 @@ const errors = ref<Record<string, string>>({})
 const formError = ref('')
 const summary = useTemplateRef('summary')
 const stats = useTemplateRef('stats')
+const artFields = useTemplateRef('artFields')
 const manualSlug = ref(false)
 const hasSlug = computed(() => props.model !== 'careers' && props.model !== 'skills')
 const slugKey = computed(() => (props.model === 'gameStats' ? 'periodKey' : 'slug'))
@@ -32,16 +33,34 @@ const hasIcon = computed(() => ['works', 'skills', 'socials'].includes(props.mod
 const title = computed(() =>
     props.item ? `Edit ${meta.value.entryLabel}` : `New ${meta.value.entryLabel}`,
 )
+const lease = useAdminContentLease({
+    collection: () => props.model,
+    id: () => props.item?.id,
+    active: open,
+})
+let hydratingEntry = false
 
 watch(open, (value) => {
     if (value) {
+        hydratingEntry = true
         data.value = { ...(props.item?.data ?? props.initialData) }
         manualSlug.value = false
         if (props.model === 'works') data.value.style ??= 'small'
         errors.value = {}
         formError.value = ''
+        void nextTick().then(() => {
+            hydratingEntry = false
+        })
     } else iconOpen.value = false
 })
+
+watch(
+    data,
+    () => {
+        if (open.value && !hydratingEntry) lease.markInput()
+    },
+    { deep: true },
+)
 
 function openIcon(event: MouseEvent) {
     iconTrigger.value = event.currentTarget as HTMLButtonElement | null
@@ -105,6 +124,7 @@ async function save() {
 
     type EntryFormSubmission = {
         id?: string
+        leaseSession?: string
         data: AdminEntryData
         gameConfig?: {
             igdbId: number
@@ -116,8 +136,14 @@ async function save() {
     saving.value = true
     let failed: { message: string; fields?: Record<string, string> } | undefined
     try {
+        if (props.model === 'arts') {
+            await artFields.value?.waitForDepth()
+            if (data.value.images) payload.images = data.value.images
+        }
+
         const submission: EntryFormSubmission = { data: payload }
         if (props.item) submission.id = props.item.id
+        if (lease.sessionId) submission.leaseSession = lease.sessionId
         if (gameConfig) submission.gameConfig = gameConfig
         const [error] = await submitForm(meta.value.endpoint, submission)
         if (error) failed = { message: error.message, fields: fieldErrors(error) }
@@ -147,6 +173,23 @@ async function save() {
         :final-focus="finalFocus"
         @submit="save"
     >
+        <UiAlert
+            v-if="lease.lockedByOther.value"
+            class="mb-4 flex flex-wrap items-center justify-between gap-2"
+        >
+            <span>
+                {{ lease.holder.value?.user.name || 'Another editor session' }} currently holds the
+                edit lock.
+            </span>
+            <UButton
+                label="Take over editing"
+                size="xs"
+                variant="outline"
+                color="neutral"
+                :loading="lease.takingOver.value"
+                @click="lease.takeover()"
+            />
+        </UiAlert>
         <UiAlert v-if="formError" ref="summary" class="mb-4" tabindex="-1">
             {{ formError }}
         </UiAlert>
@@ -161,6 +204,7 @@ async function save() {
             />
             <AdminEntryArtFields
                 v-else-if="model === 'arts'"
+                ref="artFields"
                 v-model="data"
                 :errors="errors"
                 :busy="busy"

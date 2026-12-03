@@ -12,12 +12,16 @@ import type {
     socialFieldsSchema,
     workFieldsSchema,
 } from '../utils/contentSchemas.js'
-import type { GameMentionData } from './games.js'
+import type { GameMentionData, GameStatsPage } from './games.js'
 
 export interface MediaReference {
     pathname: string
     contentType?: string
     size?: number
+}
+
+export interface ArtImageReference extends MediaReference {
+    depth?: MediaReference
 }
 
 export type ContentCollectionName = (typeof contentCollectionNames)[number]
@@ -56,6 +60,22 @@ export interface PortfolioItem<TName extends PortfolioCollectionName = Portfolio
     data: PortfolioDataMap[TName]
 }
 
+export interface PortfolioCollectionResponse<
+    TName extends PortfolioCollectionName = PortfolioCollectionName,
+> {
+    items: Array<PortfolioItem<TName>>
+    total: number
+}
+
+export interface HomePortfolioResponse {
+    arts: Array<PortfolioItem<'arts'>>
+    socials: Array<PortfolioItem<'socials'>>
+    careers: Array<PortfolioItem<'careers'>>
+    skills: Array<PortfolioItem<'skills'>>
+    gameStats: GameStatsPage
+    posts: PostCardsPage
+}
+
 export interface PostItem {
     id: string
     url: string | null
@@ -68,7 +88,16 @@ export interface PostItem {
 export interface PostRenderedDocument {
     nodes: Array<Node>
     frontmatter: Record<string, never>
-    meta: Record<string, never>
+    meta: {
+        title?: string
+        description?: string
+        issues?: Array<string>
+        issueRules?: Record<string, string>
+        readingTime?: {
+            words: number
+            minutes: number
+        }
+    }
 }
 
 export type PostCard = Omit<PostData, 'generateSlugOnPublish'> & {

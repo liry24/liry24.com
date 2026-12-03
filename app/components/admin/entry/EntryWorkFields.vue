@@ -73,7 +73,7 @@ const previewDescription = computed(() =>
                 class="bg-muted border-default grid min-w-0 gap-2 rounded-lg border p-3 text-sm"
                 aria-label="Listing preview"
             >
-                <p v-if="data.category" class="text-toned text-xs break-words">
+                <p v-if="data.category" class="text-toned text-xs wrap-break-word">
                     {{ data.category }}
                 </p>
                 <div :class="data.style === 'large' ? 'grid gap-2' : 'flex items-start gap-3'">
@@ -88,10 +88,12 @@ const previewDescription = computed(() =>
                         "
                     />
                     <div class="min-w-0">
-                        <p class="font-semibold break-words">{{ data.title || 'Project title' }}</p>
+                        <p class="font-semibold wrap-break-word">
+                            {{ data.title || 'Project title' }}
+                        </p>
                         <p
                             v-if="data.style !== 'large' && previewDescription"
-                            class="text-muted mt-1 line-clamp-3 break-words"
+                            class="text-muted mt-1 line-clamp-3 wrap-break-word"
                         >
                             {{ previewDescription }}
                         </p>

@@ -11,7 +11,25 @@ export default defineEventHandler(async (event) => {
         const published = await content.collection('posts').get(id, { ref: 'published' })
         if (published && !(await claimPostSlugs(id, published.data.slug))) throw postSlugConflict()
     }
-    await col.remove(id)
+    try {
+        await col.remove(id)
+    } catch (error) {
+        const code =
+            error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+                ? error.code
+                : ''
+        if (code === 'WORKSPACE_CONFLICT' || code === 'CONTENT_LEASE_HELD') {
+            const message =
+                error &&
+                typeof error === 'object' &&
+                'message' in error &&
+                typeof error.message === 'string'
+                    ? error.message
+                    : 'Document cannot be deleted while it is being edited.'
+            throw createError({ status: 409, statusText: message, message, cause: error })
+        }
+        throw error
+    }
     if (publishDeletion) {
         await content.publish({
             expect: [{ collection: collectionName, id, digest: null }],

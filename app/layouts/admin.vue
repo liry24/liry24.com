@@ -13,14 +13,14 @@ const navigation = [
             to: '/admin',
         },
         {
-            label: 'Posts',
-            icon: 'mingcute:document-2-fill',
-            to: '/admin/posts',
-        },
-        {
             label: 'Assistant',
             icon: 'mingcute:sparkles-2-fill',
             to: '/admin/assistant',
+        },
+        {
+            label: 'Posts',
+            icon: 'mingcute:document-2-fill',
+            to: '/admin/posts',
         },
     ],
     portfolioCollectionLinks.map(({ label, icon, to }) => ({ label, icon, to })),
@@ -34,6 +34,7 @@ const navigation = [
             label: 'Back to site',
             icon: 'mingcute:arrow-left-line',
             to: '/',
+            prefetch: false,
         },
     ],
 ]

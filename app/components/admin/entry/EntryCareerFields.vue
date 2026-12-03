@@ -9,7 +9,7 @@ defineProps<{ errors: Record<string, string> }>()
             class="ui-card grid grid-cols-[1fr_auto] items-start gap-3 border-s-2 p-4"
             aria-label="Career preview"
         >
-            <div class="min-w-0 break-words">
+            <div class="min-w-0 wrap-break-word">
                 <p class="text-highlighted font-semibold">{{ data.company || 'Company' }}</p>
                 <p class="text-muted mt-1 text-sm">{{ data.position || 'Position' }}</p>
             </div>

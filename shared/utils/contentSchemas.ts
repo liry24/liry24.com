@@ -1,13 +1,30 @@
 import { z } from 'zod'
 
-import type { MediaReference } from '../types/content.js'
+import type { ArtImageReference, MediaReference } from '../types/content.js'
 import { gameColorPattern, gameSlugPattern } from './games.js'
 import { socialSlug } from './socials.js'
+
+export const leaseSessionSchema = z.string().regex(/^[a-zA-Z0-9_-]{8,128}$/)
 
 export const mediaReferenceSchema: z.ZodType<MediaReference> = z.object({
     pathname: z.string().min(1),
     contentType: z.string().optional(),
     size: z.number().nonnegative().optional(),
+})
+
+export const artImageSchema: z.ZodType<ArtImageReference> = z.object({
+    pathname: z.string().min(1),
+    contentType: z.string().optional(),
+    size: z.number().nonnegative().optional(),
+    depth: mediaReferenceSchema.optional(),
+})
+
+export const postSeoSchema = z.object({
+    title: z.string().optional(),
+    description: z.string().optional(),
+    image: mediaReferenceSchema.optional(),
+    canonical: z.string().optional(),
+    noindex: z.boolean().optional(),
 })
 
 export const postFieldsSchema = z.object({
@@ -21,6 +38,7 @@ export const postFieldsSchema = z.object({
     gameMentions: z.array(z.string()).default([]),
     authorUserId: z.string().optional(),
     order: z.number().default(0),
+    seo: postSeoSchema.optional(),
 })
 
 export const workFieldsSchema = z.object({
@@ -40,7 +58,7 @@ export const workFieldsSchema = z.object({
 export const artFieldsSchema = z.object({
     title: z.string().min(1),
     slug: z.string().min(1),
-    images: z.array(mediaReferenceSchema).min(1),
+    images: z.array(artImageSchema).min(1),
     description: z.string().optional(),
     href: z.httpUrl().optional(),
     authoredAt: z.iso.datetime({ offset: true }).optional(),

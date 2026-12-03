@@ -1,5 +1,5 @@
-import type { ContentDocument } from '@vite-hub/content'
 import { drizzle } from 'drizzle-orm/node-sqlite'
+import type { ContentDocument } from 'vite-hub/content'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { postSlugs } from '../server/databases/default/schema'

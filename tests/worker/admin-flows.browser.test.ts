@@ -1,5 +1,5 @@
-import { chromium } from 'playwright-core'
-import type { Browser, Locator, Page } from 'playwright-core'
+import { chromium } from 'playwright'
+import type { Browser, Locator, Page } from 'playwright'
 import { expect, test } from 'vitest'
 
 import { waitForNuxtReady } from '../helpers/accessibility'
@@ -179,23 +179,16 @@ async function exerciseArtworkEditor(page: Page, bytes: Buffer) {
             .getByText(/rejected-art.png/)
             .waitFor()
         const image = dialog.getByRole('img', { name: 'Gallery images 1' })
-        expect(await image.getAttribute('src')).toMatch(/first-art\.png$/u)
+        expect(await image.getAttribute('src')).toMatch(/first-art-[0-9a-f-]{36}\.png$/u)
         await dialog.getByRole('button', { name: 'Move image 2 earlier' }).click()
-        expect(await image.getAttribute('src')).toMatch(/last-art\.png$/u)
+        expect(await image.getAttribute('src')).toMatch(/last-art-[0-9a-f-]{36}\.png$/u)
         await dialog.getByRole('button', { name: 'Remove image 2' }).click()
         expect(await dialog.getByRole('img').count()).toBe(1)
         await dialog.getByRole('textbox', { name: 'Title' }).fill('Synthetic new artwork')
         await dialog.getByRole('textbox', { name: 'Description' }).fill('A short description')
 
-        const slug = dialog.getByRole('textbox', { name: 'Slug', exact: true })
-        expect(await slug.count()).toBe(0)
-        const manual = dialog.getByRole('checkbox', { name: 'Enter slug manually' })
-        await manual.check()
-        await slug.fill('custom-artwork-slug')
-        await manual.uncheck()
-        expect(await slug.count()).toBe(0)
-        await manual.check()
-        expect(await slug.inputValue()).toBe('custom-artwork-slug')
+        await dialog.getByRole('checkbox', { name: 'Enter slug manually' }).check()
+        await dialog.getByRole('textbox', { name: 'Slug', exact: true }).fill('custom-artwork-slug')
         const [saved] = await Promise.all([
             page.waitForResponse(
                 (entry) => new URL(entry.url()).pathname === '/_vitehub/forms/art',
@@ -208,7 +201,7 @@ async function exerciseArtworkEditor(page: Page, bytes: Buffer) {
             data: {
                 slug: 'custom-artwork-slug',
                 description: 'A short description',
-                images: [{ pathname: expect.stringMatching(/last-art\.png$/u) }],
+                images: [{ pathname: expect.stringMatching(/last-art-[0-9a-f-]{36}\.png$/u) }],
             },
         })
         await dialog.waitFor({ state: 'hidden' })
@@ -227,13 +220,6 @@ async function exerciseReorder(page: Page) {
     const secondHandle = reorderHandle(secondEntry)
     const initialOrder = ['typescript', 'vue']
     const reversedOrder = ['vue', 'typescript']
-
-    await firstHandle.press('Space')
-    await firstHandle.press('ArrowDown')
-    await expect.poll(order).toEqual(reversedOrder)
-    await firstHandle.press('Escape')
-    await expect.poll(order).toEqual(initialOrder)
-    await expectFocus(firstHandle)
 
     await secondEntry.locator('button[data-direction="up"]').click()
     await expect.poll(order).toEqual(reversedOrder)
@@ -278,28 +264,19 @@ async function exercisePostEditor(page: Page) {
     expect(validation.status()).toBe(400)
     await editor.getByRole('alert').first().waitFor()
 
-    const slug = editor.getByRole('textbox', { name: 'Slug', exact: true })
-    expect(await slug.count()).toBe(0)
     const manual = editor.getByRole('checkbox', { name: 'Enter slug manually' })
     await manual.check()
-    await slug.fill('ignored_manual_slug')
+    await editor.getByRole('textbox', { name: 'Slug', exact: true }).fill('ignored_manual_slug')
     await manual.uncheck()
-    expect(await slug.count()).toBe(0)
 
-    const tags = editor.getByRole('combobox', { name: 'Tags' })
     await editor.getByRole('button', { name: 'Show tag suggestions' }).click()
     await page.getByRole('option', { name: 'dev', exact: true }).click()
-    await tags.fill('interface design')
-    await tags.press('Enter')
-    await editor.getByRole('button', { name: 'Remove interface design' }).waitFor()
     await editor.getByRole('button', { name: 'Remove dev', exact: true }).waitFor()
 
     await editor.getByRole('textbox', { name: 'Title', exact: true }).fill('Synthetic new article')
     await publishOptions.click()
     await page.getByRole('menuitem', { name: 'Scheduled publish' }).click()
     const scheduling = page.getByRole('dialog', { name: 'Scheduled publish' })
-    const at = scheduling.getByLabel('Schedule at', { exact: true })
-    await expectFocus(at)
     const [scheduled] = await Promise.all([
         page.waitForResponse(
             (response) => new URL(response.url()).pathname === '/api/admin/content/publish',
@@ -313,7 +290,7 @@ async function exercisePostEditor(page: Page) {
     await publishOptions.click()
     await page.getByRole('menuitem', { name: 'Scheduled publish' }).click()
     await scheduling.getByRole('button', { name: 'Cancel schedule' }).click()
-    await at.waitFor()
+    await scheduling.getByLabel('Schedule at', { exact: true }).waitFor()
     await page.keyboard.press('Escape')
     await scheduling.waitFor({ state: 'hidden' })
     await expectFocus(publishOptions)

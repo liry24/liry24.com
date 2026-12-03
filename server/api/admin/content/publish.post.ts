@@ -10,6 +10,7 @@ const publishPayloadSchema = z.discriminatedUnion('action', [
         collection: collectionSchema,
         id: z.string().min(1),
         digest: z.string().nullable().optional(),
+        leaseSession: leaseSessionSchema.optional(),
         message: z.string().optional(),
     }),
     z.object({
@@ -18,6 +19,7 @@ const publishPayloadSchema = z.discriminatedUnion('action', [
         id: z.string().min(1),
         at: z.iso.datetime({ offset: true }),
         digest: z.string().nullable().optional(),
+        leaseSession: leaseSessionSchema.optional(),
         message: z.string().optional(),
     }),
     z.object({
@@ -39,7 +41,7 @@ function rethrowContentError(error: unknown): never {
             ? error.message
             : 'Content action failed.'
 
-    if (code === 'WORKSPACE_CONFLICT')
+    if (code === 'WORKSPACE_CONFLICT' || code === 'CONTENT_LEASE_HELD')
         throw createError({ status: 409, statusText: message, message, cause: error })
 
     if (code === 'CONTENT_NOT_FOUND')
@@ -106,7 +108,7 @@ export default defineEventHandler(async (event) => {
 
         if (input.collection === 'posts' && digest) {
             const post = await validatePostGameReferences(input.id, digest)
-            if (!post.issues?.length) digest = await preparePostSlug(post)
+            if (!post.issues?.length) digest = await preparePostSlug(post, input.leaseSession)
         }
         const expect = [{ collection: input.collection, id: input.id, digest }]
 
