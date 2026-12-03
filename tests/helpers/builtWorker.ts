@@ -37,6 +37,7 @@ export async function builtWorker(options: BuiltWorkerOptions = {}) {
         vars: {
             ...generated.vars,
             APP_ENV: 'test',
+            VITEHUB_PUBLIC_URL: '',
             LIRY24_TEST_LOCAL: 'true',
             NUXT_PUBLIC_PREVIEW: 'false',
             NUXT_PUBLIC_SITE_URL: '',
@@ -52,6 +53,7 @@ export async function builtWorker(options: BuiltWorkerOptions = {}) {
             },
         ],
         r2_buckets: [{ binding: 'STORAGE', bucket_name: 'synthetic-storage' }],
+        kv_namespaces: [{ binding: 'CACHE', id: '00000000000000000000000000000099' }],
     }
     delete config.ai
     delete config.previews
@@ -66,6 +68,7 @@ export async function builtWorker(options: BuiltWorkerOptions = {}) {
         IGDB_CLIENT_SECRET: 'synthetic-igdb-secret',
         GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-google-key',
         NUXT_APP_SECRET: 'synthetic-nuxt-app-secret-0123456789abcdef',
+        VITEHUB_CONTENT_KEY: btoa(String.fromCodePoint(...new Uint8Array(32).fill(7))),
     }
     if (options.secrets) Object.assign(secrets, options.secrets)
 

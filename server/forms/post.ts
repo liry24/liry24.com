@@ -5,6 +5,7 @@ import content from '#server/content'
 
 const postFormSchema = z.object({
     id: z.string().optional(),
+    leaseSession: leaseSessionSchema.optional(),
     data: postFieldsSchema.omit({ generateSlugOnPublish: true }).partial({ slug: true }),
     body: z.string(),
     mentionedGames: z
@@ -27,7 +28,7 @@ export default defineForm({
     maxBytes: 262_144,
     onSubmit: async (submission) => {
         try {
-            const { id, data, body, mentionedGames } = submission.data
+            const { id, leaseSession, data, body, mentionedGames } = submission.data
             const posts = content.collection('posts')
             const games = await resolvePostGames(data.title, body, mentionedGames)
             const checkSlug = !id?.trim() || data.slug !== undefined
@@ -48,6 +49,7 @@ export default defineForm({
                 id,
                 data,
                 body,
+                session: leaseSession,
                 key: 'slug',
                 label: games.plainTitle,
                 generateKey: fallbackPostSlug,

@@ -1,4 +1,4 @@
-import type { ContentDocumentStatus, ContentRef, ContentSchedule } from '@vite-hub/content'
+import type { ContentDocumentStatus, ContentRef, ContentSchedule } from 'vite-hub/content'
 
 import content from '#server/content'
 

@@ -27,7 +27,7 @@ onMounted(() => {
 
 useHead({ titleTemplate: null })
 useSeoMeta({ title: 'Liry24', description: 'Personal website of Liry24.' })
-defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
+defineOgImage('Home.takumi', { width: 1200, height: 630 })
 </script>
 
 <template>
@@ -66,7 +66,7 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
                 v-if="posts.length"
                 as="section"
                 aria-labelledby="home-posts-heading"
-                :initial="{ opacity: 0, y: 10 }"
+                :initial="route.meta.viewTransition ? false : { opacity: 0, y: 10 }"
                 :animate="{ opacity: 1, y: 0 }"
                 :transition="{ delay: 0.12 }"
                 class="flex flex-col gap-5"
@@ -89,7 +89,7 @@ defineOgImage('Home.takumi', { title: 'Liry24' }, { width: 1200, height: 630 })
                     />
                 </div>
 
-                <PostCardGrid :posts="posts" heading-level="h3" />
+                <PostCardGrid :posts="posts" heading-level="h3" share-first-cards />
             </Motion>
 
             <USeparator v-if="posts.length" decorative />

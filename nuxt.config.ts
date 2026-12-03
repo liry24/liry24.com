@@ -12,9 +12,9 @@ import { liriaIconCollection } from './layers/icons/liria.ts'
 const appEnv =
     process.env.APP_ENV || (process.env.WORKERS_CI_BRANCH === 'main' ? 'production' : undefined)
 const isPreview = appEnv !== 'production'
+const previewSiteUrl = 'https://dev-liry24-com.liry.workers.dev'
 const baseURL =
-    process.env.NUXT_PUBLIC_SITE_URL ||
-    (isPreview ? 'https://dev-liry24-com.liry.workers.dev' : 'https://liry24.com')
+    process.env.NUXT_PUBLIC_SITE_URL || (isPreview ? previewSiteUrl : 'https://liry24.com')
 const imagesDomain = isPreview ? baseURL : 'https://images.liry24.com'
 const igdbClientId = process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p'
 const title = 'Liry24'
@@ -56,34 +56,36 @@ export default defineNuxtConfig({
         'nuxt-schema-org',
         'nuxt-og-image',
         'nuxt-seo-utils',
-        [
-            'nuxt-llms',
-            {
-                domain: baseURL,
-                description: 'Liry24 portfolio, artwork, and posts.',
-                full: {
-                    description: 'All published Liry24 content.',
-                    title: 'Liry24 full content',
-                },
-                title,
-            },
-        ],
         'motion-v/nuxt',
     ],
 
     vitehub: {
         host: 'cloudflare',
         name: 'liry24-com',
-        publicUrl: baseURL,
         auth: true,
-        console: false,
-        env: { server: serverEnv },
+        sameOriginWrites: true,
+        security: {
+            maxBodySize: '12mb',
+            headers: {
+                'X-Frame-Options': 'DENY',
+                'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+            },
+        },
+        health: true,
+        rateLimit: true,
+        env: { prefix: false, server: serverEnv },
         database: {
             driver: 'cloudflare',
             binding: 'DB',
             databaseName: 'liry24-com',
             databaseId: '227d818f-cd40-4fca-9710-b57273be94ca',
             previewDatabaseId: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
+            readReplication: true,
+        },
+        cache: {
+            driver: 'cloudflare',
+            binding: 'CACHE',
+            namespaceId: '7eea3a5a0f2f468397b8e6c5ea2791e8',
         },
         blob: { serve: { access: 'public', route: '/media' } },
         schedule: {
@@ -91,10 +93,17 @@ export default defineNuxtConfig({
         },
         observability: {
             service: 'liry24-com',
-            browserErrors: false,
+            browserErrors: true,
             evlog: {
                 minLevel: 'info',
-                exclude: ['/_nuxt/**', '/favicon.ico', '/robots.txt', '/sitemap.xml', '/media/**'],
+                exclude: [
+                    '/_nuxt/**',
+                    '/favicon.ico',
+                    '/robots.txt',
+                    '/sitemap.xml',
+                    '/media/**',
+                    '/_vitehub/health',
+                ],
                 sampling: {
                     rates: {
                         debug: 0,
@@ -125,16 +134,13 @@ export default defineNuxtConfig({
     ],
 
     experimental: {
+        viewTransition: true,
         sharedPrerenderData: true,
         crossOriginPrefetch: true,
         extractAsyncDataHandlers: true,
         typescriptPlugin: true,
         nitroAutoImports: true,
         prefetchPreloadTags: true,
-    },
-
-    build: {
-        transpile: ['@vite-hub/ui'],
     },
 
     hooks: {
@@ -164,6 +170,7 @@ export default defineNuxtConfig({
             include: [
                 '@unhead/schema-org/vue',
                 '@comark/vue',
+                'comark-ui/vue/lazy',
                 '@yeger/vue-masonry-wall',
                 '@tanstack/charts',
                 '@tanstack/charts/vue',
@@ -223,6 +230,7 @@ export default defineNuxtConfig({
                 },
                 vars: {
                     APP_ENV: appEnv || 'production',
+                    VITEHUB_PUBLIC_URL: baseURL,
                     LIRY24_POST_PUBLISH_AI: isPreview
                         ? 'false'
                         : (process.env.LIRY24_POST_PUBLISH_AI ?? 'true'),
@@ -239,10 +247,11 @@ export default defineNuxtConfig({
                 previews: {
                     vars: {
                         APP_ENV: 'dev',
+                        VITEHUB_PUBLIC_URL: previewSiteUrl,
                         LIRY24_POST_PUBLISH_AI: 'false',
                         IGDB_CLIENT_ID: igdbClientId,
-                        NUXT_PUBLIC_SITE_URL: 'https://dev-liry24-com.liry.workers.dev',
-                        NUXT_PUBLIC_IMAGES_DOMAIN: 'https://dev-liry24-com.liry.workers.dev',
+                        NUXT_PUBLIC_SITE_URL: previewSiteUrl,
+                        NUXT_PUBLIC_IMAGES_DOMAIN: previewSiteUrl,
                     },
                     d1_databases: [
                         {
@@ -255,6 +264,12 @@ export default defineNuxtConfig({
                         {
                             binding: 'STORAGE',
                             bucket_name: 'liry24-com-dev-storage',
+                        },
+                    ],
+                    kv_namespaces: [
+                        {
+                            binding: 'CACHE',
+                            id: '91926a8efa064e34a0de59c3c3ea7607',
                         },
                     ],
                 },
@@ -276,12 +291,12 @@ export default defineNuxtConfig({
         tsConfig: {
             compilerOptions: {
                 noUncheckedIndexedAccess: true,
-                types: ['@cloudflare/workers-types'],
             },
         },
     },
 
     app: {
+        viewTransition: false,
         pageTransition: { name: 'page', mode: 'out-in' },
         layoutTransition: { name: 'page', mode: 'out-in' },
         head: {
@@ -325,13 +340,6 @@ export default defineNuxtConfig({
                 provider: 'google',
                 preload: false,
                 global: false,
-            },
-            {
-                name: 'Special Gothic Expanded One',
-                weights: [400],
-                provider: 'google',
-                preload: true,
-                global: true,
             },
             {
                 name: 'Instrument Serif',
@@ -423,11 +431,16 @@ export default defineNuxtConfig({
         vite: { warmupEntry: false },
         image: { provider: 'none' },
         runtimeConfig: { public: { siteUrl: '', imagesDomain: '' } },
-        vitehub: { blob: { driver: 'fs' }, env: { server: developmentServerEnv }, logs: true },
+        vitehub: {
+            blob: { driver: 'fs' },
+            env: { prefix: false, server: developmentServerEnv },
+            logs: true,
+        },
     },
 
     $production: {
         vitehub: {
+            console: false,
             blob: { driver: 'cloudflare', binding: 'STORAGE', bucketName: 'liry24-com' },
         },
         image: {

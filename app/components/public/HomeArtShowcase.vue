@@ -28,6 +28,7 @@ const image = useImage()
 const requestUrl = useRequestURL()
 const { imagesDomain, siteUrl } = useRuntimeConfig().public
 const mediaConfig = { imagesDomain, siteUrl }
+const mounted = useMounted()
 const reducedMotion = usePreferredReducedMotion()
 const visibility = useDocumentVisibility()
 
@@ -381,11 +382,16 @@ watch(
                             :sizes="currentSlide.sizes"
                             :src-depth="currentSlide.depthSrc"
                             :alt="currentSlide.title"
-                            :disabled="reducedMotion === 'reduce' || !currentSlide.depthSrc"
+                            :disabled="
+                                !mounted || reducedMotion === 'reduce' || !currentSlide.depthSrc
+                            "
                             trigger="hover gyro"
                             trigger-hover-target="document"
+                            multiplier="-1"
                             strength="0.025"
                             smoothing="200"
+                            focus-blur="0.3"
+                            focus-blur-on="hover"
                             idle="none"
                             decoding="async"
                             :fetchpriority="activeIndex === 0 ? 'high' : undefined"

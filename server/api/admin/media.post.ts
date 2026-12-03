@@ -11,7 +11,12 @@ const maxFileBytes = 10 * 1024 * 1024
 const maxDepthBytes = 2 * 1024 * 1024
 
 export default defineEventHandler(async (event): Promise<MediaReference> => {
-    await requireAdminSession(event)
+    const session = await requireAdminSession(event)
+    await requireRateLimit(event.req, 'adminMediaUpload', {
+        limit: 60,
+        window: '60s',
+        key: session.user.id,
+    })
     const formData = await event.req.formData()
     const fileEntry = formData.get('file')
     if (!fileEntry || typeof fileEntry === 'string')
@@ -61,7 +66,7 @@ export default defineEventHandler(async (event): Promise<MediaReference> => {
               : `${folder}/${suffix}-${baseName || 'image'}.${extension}`
 
     const bytes = new Uint8Array(await fileEntry.arrayBuffer())
-    const [putError, stored] = await blob.put(pathname, bytes, {
+    const [putError, stored] = await blob.media.put(pathname, bytes, {
         contentType: fileEntry.type,
     })
     if (putError || !stored) {

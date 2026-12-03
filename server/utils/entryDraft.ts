@@ -1,4 +1,4 @@
-import type { ContentRef, ContentWriteOptions } from '@vite-hub/content'
+import type { ContentRef, ContentWriteOptions } from 'vite-hub/content'
 
 type EntryKey = 'slug' | 'periodKey'
 
@@ -17,7 +17,12 @@ interface DraftCollection<Data> {
 
 export async function saveUnkeyedEntryDraft<Data extends { order: number }>(
     collection: DraftCollection<Data>,
-    options: { id?: string; order?: number; fields: (order: number) => NoInfer<Data> },
+    options: {
+        id?: string
+        order?: number
+        session?: string
+        fields: (order: number) => NoInfer<Data>
+    },
 ) {
     const id = options.id?.trim() ? validateDocumentId(options.id) : crypto.randomUUID()
     const draft = options.id?.trim() ? await collection.get(id, { ref: 'draft' }) : null
@@ -26,7 +31,9 @@ export async function saveUnkeyedEntryDraft<Data extends { order: number }>(
         draft?.data.order ??
         appendOrder(await listAllCollectionItems(collection, 'draft'))
 
-    await collection.save(id, { data: options.fields(order) }, { ifDigest: draft?.digest ?? null })
+    const writeOptions: ContentWriteOptions = { ifDigest: draft?.digest ?? null }
+    if (options.session) writeOptions.session = options.session
+    await collection.save(id, { data: options.fields(order) }, writeOptions)
     return id
 }
 
@@ -41,6 +48,7 @@ export async function saveEntryDraft<
         label: string
         data: { order?: number } & Partial<Record<Key, string>>
         body?: string
+        session?: string
         fields: (slug: string, order: number, previous?: NoInfer<Data>) => NoInfer<Data>
         idPrefix?: string
         generateKey?: (label: string) => string
@@ -114,10 +122,8 @@ export async function saveEntryDraft<
     const fields = options.fields(slug, order, previous)
     await options.validate?.(id, fields, previous)
     await options.beforeSave?.(id, fields, previous)
-    const saved = await collection.save(
-        id,
-        { data: fields, body: options.body },
-        { ifDigest: digest },
-    )
+    const writeOptions: ContentWriteOptions = { ifDigest: digest }
+    if (options.session) writeOptions.session = options.session
+    const saved = await collection.save(id, { data: fields, body: options.body }, writeOptions)
     return { id, slug, digest: saved.digest }
 }

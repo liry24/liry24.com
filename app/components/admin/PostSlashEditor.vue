@@ -79,6 +79,27 @@ const gameCommand = {
     ],
 }
 const markdownCommands = createMarkdownSlashCommands({ includeMore: true })
+const comarkCommands = [
+    { value: 'callout', label: 'callout' },
+    { value: 'tabs', label: 'tabs' },
+    { value: 'steps', label: 'steps' },
+    { value: 'card', label: 'card' },
+    { value: 'details', label: 'details' },
+    { value: 'file-tree', label: 'file-tree' },
+    { value: 'mermaid', label: 'mermaid' },
+]
+const comarkSnippets = new Map<string, string>([
+    ['callout', '> [!NOTE]\n> Note text\n\n'],
+    [
+        'tabs',
+        '::tabs\n:::tabs-item{label="Tab 1"}\nContent\n:::\n:::tabs-item{label="Tab 2"}\nContent\n:::\n::\n\n',
+    ],
+    ['steps', '::steps\n### Step 1\nDetails\n\n### Step 2\nDetails\n::\n\n'],
+    ['card', '::card{title="Card title"}\nCard content\n::\n\n'],
+    ['details', '::details{summary="More details"}\nDetails content\n::\n\n'],
+    ['file-tree', '::file-tree\n```\nsrc/\n  index.ts\n```\n::\n\n'],
+    ['mermaid', '```mermaid\nflowchart LR\n    A[Start] --> B[Done]\n```\n\n'],
+])
 
 const triggers = computed<Array<TriggerDefinition>>(() => [
     {
@@ -94,7 +115,9 @@ const triggers = computed<Array<TriggerDefinition>>(() => [
     {
         char: '/',
         type: 'game',
-        items: props.multiline ? [gameCommand, ...markdownCommands] : [gameCommand],
+        items: props.multiline
+            ? [gameCommand, ...markdownCommands, ...comarkCommands]
+            : [gameCommand],
         insert: (item, details) => gameToken(details.arguments.game ?? item.value),
     },
 ])
@@ -121,6 +144,15 @@ const select = (value: string, details: TriggerMenuSelectDetails, precedingLine:
         emit('game', game)
         details.insert(gameToken(gameKey))
         return
+    }
+
+    if (details.trigger === '/') {
+        const snippet = comarkSnippets.get(value)
+        if (snippet) {
+            const blockStart = precedingLine.trim() ? '\n\n' : ''
+            details.insert(`${blockStart}${snippet}`)
+            return
+        }
     }
 
     if (!applyMarkdownSlashCommand(value, details, precedingLine)) details.preventDefault()

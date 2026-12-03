@@ -3,7 +3,7 @@ import titleDescription from 'comark/plugins/title-description'
 
 export function parsePostDescription(body: string) {
     return parseMarkdown(body, {
-        plugins: [postMarkdownSecurity, titleDescription()],
+        plugins: [...postMarkdownPlugins, titleDescription()],
         autoClose: false,
     })
 }
@@ -13,17 +13,20 @@ export async function parsePostContent(body: string): Promise<{
     excerpt: PostCard['excerpt']
     description: string | undefined
 }> {
-    const { meta, nodes } = await parsePostDescription(body)
+    const parsed = await parsePostDescription(body)
+    const { meta, nodes } = parsed
     const content = nodes.filter((node) => Array.isArray(node) && node[0] !== 'hr')
     const paragraph = content[meta.title === undefined ? 0 : 1]
+
     return {
-        document: { nodes, frontmatter: {}, meta: {} },
+        document: toPostRenderedDocument(parsed),
         excerpt: {
             nodes: meta.description !== undefined && paragraph ? [paragraph] : [],
             frontmatter: {},
             meta: {},
         },
-        description: meta.description?.trim() || undefined,
+        description:
+            typeof meta.description === 'string' ? meta.description.trim() || undefined : undefined,
     }
 }
 

@@ -15,11 +15,11 @@ type PortfolioCollectionLoaderMap = {
 }
 
 const portfolioCollectionLoaders: PortfolioCollectionLoaderMap = {
-    works: () => listAllCollectionItems(content.collection('works'), 'published'),
-    arts: () => listAllCollectionItems(content.collection('arts'), 'published'),
-    careers: () => listAllCollectionItems(content.collection('careers'), 'published'),
-    skills: () => listAllCollectionItems(content.collection('skills'), 'published'),
-    socials: () => listAllCollectionItems(content.collection('socials'), 'published'),
+    works: () => listAllCollectionItems(content.collection('works'), getContentReadRef()),
+    arts: () => listAllCollectionItems(content.collection('arts'), getContentReadRef()),
+    careers: () => listAllCollectionItems(content.collection('careers'), getContentReadRef()),
+    skills: () => listAllCollectionItems(content.collection('skills'), getContentReadRef()),
+    socials: () => listAllCollectionItems(content.collection('socials'), getContentReadRef()),
 }
 
 export async function listSortedPortfolioCollection<TName extends PortfolioListModel>(
@@ -31,7 +31,7 @@ export async function listSortedPortfolioCollection<TName extends PortfolioListM
 }
 
 export async function getPublishedGameStatsPage(): Promise<GameStatsPage> {
-    const items = await listAllCollectionItems(content.collection('gameStats'), 'published')
+    const items = await listAllCollectionItems(content.collection('gameStats'), getContentReadRef())
     items.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
 
     const referencedIds = new Set(items.map((item) => item.data.game))

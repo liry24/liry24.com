@@ -11,6 +11,7 @@ const gameStatsGameConfigSchema = z.object({
 
 const gameStatsFormSchema = z.object({
     id: z.string().optional(),
+    leaseSession: leaseSessionSchema.optional(),
     data: gameStatsFieldsSchema
         .partial({ game: true, periodKey: true })
         .extend({ order: z.number().int().optional() }),
@@ -26,7 +27,7 @@ export default defineForm({
     maxBytes: 262_144,
     onSubmit: async (submission) => {
         try {
-            const { id, data, gameConfig } = submission.data
+            const { id, leaseSession, data, gameConfig } = submission.data
             if (!gameConfig) {
                 const gameId = data.game?.trim()
                 if (!gameId) throw createError({ status: 400, statusText: 'Choose a valid game.' })
@@ -35,6 +36,7 @@ export default defineForm({
                     id,
                     data,
                     key: 'periodKey',
+                    session: leaseSession,
                     fields: (periodKey, order) => ({ ...data, game: gameId, periodKey, order }),
                     label: data.period,
                     idPrefix: `${gameId}-`,
@@ -89,6 +91,7 @@ export default defineForm({
                 id,
                 data,
                 key: 'periodKey',
+                session: leaseSession,
                 fields: (periodKey, order) => ({
                     ...data,
                     game: resolvedGameId,
