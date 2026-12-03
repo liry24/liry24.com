@@ -82,6 +82,11 @@ export default defineNuxtConfig({
             previewDatabaseId: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
             readReplication: true,
         },
+        cache: {
+            driver: 'cloudflare',
+            binding: 'CACHE',
+            namespaceId: '7eea3a5a0f2f468397b8e6c5ea2791e8',
+        },
         blob: { serve: { access: 'public', route: '/media' } },
         schedule: {
             providerOutput: process.env.LIRY24_DISABLE_CRON === 'true' ? false : 'nitro',
@@ -435,7 +440,6 @@ export default defineNuxtConfig({
         runtimeConfig: { public: { siteUrl: '', imagesDomain: '' } },
         vitehub: {
             blob: { driver: 'fs' },
-            cache: true,
             env: { prefix: false, server: developmentServerEnv },
             logs: true,
         },
@@ -444,11 +448,6 @@ export default defineNuxtConfig({
     $production: {
         vitehub: {
             console: false,
-            cache: {
-                driver: 'cloudflare',
-                binding: 'CACHE',
-                namespaceId: '7eea3a5a0f2f468397b8e6c5ea2791e8',
-            },
             blob: { driver: 'cloudflare', binding: 'STORAGE', bucketName: 'liry24-com' },
         },
         image: {

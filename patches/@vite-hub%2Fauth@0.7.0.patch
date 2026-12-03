@@ -222,6 +222,15 @@ index 3cc00ee..1476a81 100644
  		""
  	].join("\n");
  }
+@@ -1769,7 +1771,7 @@ function hubAuth(options, internalOptions = {}) {
+ 				});
+ 				if (!config?.tables) return [];
+ 				const { database, schema } = config.tables;
+-				const schemaModule = resolve(config.rootDir, generatedAuthSchema);
++				const schemaModule = resolve(context.projectRoot ?? resolveViteHubProjectRoot(config.rootDir), generatedAuthSchema);
+ 				const { dialect, migrationsDir } = await readTargetDatabase(context, database);
+ 				const tables = schema ? Object.fromEntries(Object.keys(resolveAuthTableSpecs(schema)).map((model) => [model, authSqlName(model)])) : authTableNames;
+ 				const existing = dialect === "sqlite" ? readAuthExistingTables(migrationsDir, Object.values(tables)) : void 0;
 @@ -1785,6 +1787,7 @@ function hubAuth(options, internalOptions = {}) {
  						module: generated ? schemaModule : `${importBase}/schema`,
  						export: dialect === "postgresql" ? "authPostgresSchema" : "authSqliteSchema"

@@ -29,4 +29,4 @@
 ## Dependencies & patches
 
 - Follow [update-bun-dependencies](skills/update-bun-dependencies/SKILL.md) when updating packages or migrating usage.
-- `patchedDependencies` exist for upstream gaps: `@vite-hub/auth` adds Drizzle v1 `relations-v2` support for `advanced.database.joins: true` (re-verify `tests/auth.test.ts` and `tests/worker/pocket-id.test.ts` on upgrades); `better-auth` and `better-call` bound rate-limit counters (re-verify `tests/auth.test.ts` on upgrades).
+- `patchedDependencies` exist for upstream gaps: `@vite-hub/auth` adds Drizzle v1 `relations-v2` support for `advanced.database.joins: true` and fixes Nuxt 4 `.vitehub/auth/schema.ts` generation under the project root (re-verify `tests/auth.test.ts` and `tests/worker/pocket-id.test.ts` on upgrades); `better-auth` and `better-call` bound rate-limit counters (re-verify `tests/auth.test.ts` on upgrades).

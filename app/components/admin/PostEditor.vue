@@ -287,7 +287,11 @@ const runPostAction = async (
         }
 
         if (action !== 'draft') {
-            const target = { collection: 'posts' as const, ...saved }
+            const target = {
+                collection: 'posts' as const,
+                ...saved,
+                leaseSession: lease.sessionId || undefined,
+            }
             await $fetch('/api/admin/content/publish', {
                 method: 'POST',
                 body: action === 'schedule' ? { ...target, action, at } : { ...target, action },

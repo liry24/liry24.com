@@ -737,4 +737,85 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
             admin,
         )
     })
+
+    test('content edit leases gate publish/schedule slug writes and deletes with 409', async () => {
+        const created = await savePostDraft({ title: 'Lease Schedule Post' })
+        const sessionA = '33333333-3333-4333-8333-333333333333'
+        const sessionB = '44444444-4444-4444-8444-444444444444'
+        const futureAt = new Date(Date.now() + 86_400_000).toISOString()
+
+        const acquireA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'acquire', session: sessionA },
+            admin,
+        )
+        expect(acquireA.status).toBe(200)
+        expect(z.object({ editing: z.boolean() }).parse(await acquireA.json()).editing).toBe(true)
+
+        const blockedOmitted = await post(
+            '/api/admin/content/publish',
+            { action: 'schedule', collection: 'posts', id: created.id, at: futureAt },
+            admin,
+        )
+        expect(blockedOmitted.status).toBe(409)
+
+        const blockedB = await post(
+            '/api/admin/content/publish',
+            {
+                action: 'schedule',
+                collection: 'posts',
+                id: created.id,
+                at: futureAt,
+                leaseSession: sessionB,
+            },
+            admin,
+        )
+        expect(blockedB.status).toBe(409)
+
+        const blockedDelete = await fetch(`/api/admin/content/posts/${created.id}`, {
+            method: 'DELETE',
+            headers: {
+                ...admin,
+                origin: app.url.origin,
+            },
+        })
+        expect(blockedDelete.status).toBe(409)
+
+        const allowedA = await post(
+            '/api/admin/content/publish',
+            {
+                action: 'schedule',
+                collection: 'posts',
+                id: created.id,
+                at: futureAt,
+                leaseSession: sessionA,
+            },
+            admin,
+        )
+        expect(allowedA.status, await allowedA.clone().text()).toBe(200)
+        const scheduled = z.object({ schedule: scheduleSchema }).parse(await allowedA.json())
+
+        const unscheduled = await post(
+            '/api/admin/content/publish',
+            { action: 'unschedule', scheduleId: scheduled.schedule.id },
+            admin,
+        )
+        expect(unscheduled.status).toBe(200)
+
+        const releaseA = await post(
+            `/api/admin/content/posts/${created.id}/session`,
+            { action: 'release', session: sessionA },
+            admin,
+        )
+        expect(releaseA.status).toBe(200)
+
+        const allowedDelete = await fetch(`/api/admin/content/posts/${created.id}`, {
+            method: 'DELETE',
+            headers: {
+                ...admin,
+                origin: app.url.origin,
+            },
+        })
+        expect(allowedDelete.status).toBe(200)
+    })
 })
