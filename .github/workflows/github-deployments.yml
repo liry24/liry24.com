@@ -1,0 +1,57 @@
+name: GitHub deployments
+
+# Mirrors Cloudflare Workers Builds check runs into GitHub Deployments:
+# main -> production (https://liry24.com), dev -> dev (https://dev-liry24-com.liry.workers.dev).
+# GitHub only runs check_run workflows from the default branch, so edits take effect after release.
+on:
+  check_run:
+    types: [created, completed]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA built by Workers Builds
+        required: true
+        type: string
+      branch:
+        description: Branch that Workers Builds deployed
+        required: true
+        type: choice
+        options: [main, dev]
+
+permissions:
+  contents: read
+  checks: read
+  deployments: write
+
+concurrency:
+  group: github-deployment-${{ github.event.check_run.head_sha || inputs.sha }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync deployment
+    if: >-
+      !github.event.repository.fork && (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.check_run.app.slug == 'cloudflare-workers-and-pages' &&
+          github.event.check_run.name == 'Workers Builds: liry24-com'
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Sync GitHub deployment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOYMENT_SHA: ${{ inputs.sha }}
+          DEPLOYMENT_BRANCH: ${{ inputs.branch }}
+        run: node scripts/github-deployment.ts

@@ -19,6 +19,7 @@
 - **Cloudflare CLI**: Prefer `cf` for Cloudflare inspections and changes. Use `wrangler` only when `cf` cannot perform the operation or when validating the Nitro-generated Wrangler config.
 - **Custom domain preview routing**: Keep `previews_enabled` omitted on the `liry24.com` route in `nuxt.config.ts` so preview routes never intercept sibling subdomains (`sso.liry24.com`, `memo.liry24.com`, `images.liry24.com`).
 - **Release PR workflow**: Pushes to `dev` automatically open or update a Draft PR to `main` via `.github/workflows/release-pr.yml`. Mark it ready for review to run `PR quality`, and merge `dev` into `main` with a merge commit (never squash `dev` into `main`; feature PRs into `dev` remain squash-only).
+- **GitHub Deployments**: Workers Builds does not create GitHub Deployments, so `.github/workflows/github-deployments.yml` mirrors its check runs (`main` → `production`, `dev` → `dev`; feature Previews are skipped). GitHub runs `check_run` workflows only from the default branch, so changes take effect after release. Deploy credentials live in Cloudflare, not in GitHub Environment secrets.
 
 ## Verification
 
