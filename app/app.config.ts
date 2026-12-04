@@ -45,6 +45,11 @@ export default defineAppConfig({
             p: {
                 base: 'text-base text-toned leading-6.5',
             },
+            // Comark leaves a one-paragraph quote's text directly in the blockquote,
+            // without the `p` that gives Nuxt UI's prose blockquote its spacing.
+            blockquote: {
+                base: 'my-5 text-base text-toned leading-6.5',
+            },
         },
         colors: {
             neutral: 'zinc',
