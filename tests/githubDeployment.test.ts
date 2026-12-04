@@ -19,6 +19,7 @@ const BUILD_ID = '521a282d-8d83-4894-bc7c-c83d6c0f2661'
 const DASHBOARD = 'https://dash.cloudflare.com/account/workers/services/view/liry24-com/production'
 const PRODUCTION_BUILD_URL = `${DASHBOARD}/builds/8685700d-61e1-44be-a90f-460b8810dd24`
 const DEV_BUILD_URL = `${DASHBOARD}/previews/dev/builds/${BUILD_ID}`
+const IN_PROGRESS_BUILD_URL = `${DASHBOARD}/builds/${BUILD_ID}`
 const FEATURE_BUILD_URL = `${DASHBOARD}/previews/top-page-redesign/builds/11111111-2222-3333-4444-555555555555`
 
 interface CheckRunPayload {
@@ -31,6 +32,12 @@ interface CheckRunPayload {
     conclusion: string | null
     details_url: string
     external_id: string
+}
+
+interface DeploymentPayload {
+    id: number
+    environment: string
+    payload: { cloudflare_build_id: string }
 }
 
 interface RecordedCall {
@@ -78,9 +85,23 @@ function makeCheckRunPayload(
     }
 }
 
+/** Workers Builds opens each build with this in-progress run and never completes it. */
+function makeOpeningCheckRunPayload(id: number, buildId: string): CheckRunPayload {
+    return makeCheckRunPayload(id, `${DASHBOARD}/builds/${buildId}`, {
+        status: 'in_progress',
+        conclusion: null,
+        external_id: buildId,
+        check_suite: { head_branch: 'main' },
+    })
+}
+
+function makeDeployment(id: number, environment: string, buildId: string): DeploymentPayload {
+    return { id, environment, payload: { cloudflare_build_id: buildId } }
+}
+
 function createGithubMock(responses: {
-    deployments?: Array<unknown>
-    latestStatus?: string
+    deployments?: Array<DeploymentPayload>
+    latestStatuses?: ReadonlyMap<number, string>
     checkRuns?: Array<CheckRunPayload>
 }): GithubMock {
     const calls: Array<RecordedCall> = []
@@ -92,8 +113,11 @@ function createGithubMock(responses: {
 
         if (method === 'GET' && url.pathname.endsWith('/deployments'))
             return Response.json(responses.deployments ?? [])
-        if (method === 'GET' && url.pathname.endsWith('/statuses'))
-            return Response.json(responses.latestStatus ? [{ state: responses.latestStatus }] : [])
+        if (method === 'GET' && url.pathname.endsWith('/statuses')) {
+            const deploymentId = Number(/\/deployments\/(\d+)\/statuses$/.exec(url.pathname)?.[1])
+            const state = responses.latestStatuses?.get(deploymentId)
+            return Response.json(state ? [{ state }] : [])
+        }
         if (method === 'GET' && url.pathname.endsWith('/check-runs'))
             return Response.json({ total_count: 0, check_runs: responses.checkRuns ?? [] })
         if (method === 'POST' && url.pathname.endsWith('/deployments'))
@@ -121,37 +145,54 @@ describe('classifyWorkersBuildUrl', () => {
 })
 
 describe('resolveDeploymentTarget', () => {
-    test('maps production and dev builds to their environments', () => {
-        expect(resolveDeploymentTarget({ detailsUrl: PRODUCTION_BUILD_URL, branch: 'main' })).toBe(
-            PRODUCTION_TARGET,
-        )
-        expect(resolveDeploymentTarget({ detailsUrl: DEV_BUILD_URL, branch: 'dev' })).toBe(
-            DEV_TARGET,
-        )
+    const completed = true
+
+    test('maps completed production and dev builds to their environments', () => {
+        expect(
+            resolveDeploymentTarget({
+                detailsUrl: PRODUCTION_BUILD_URL,
+                branch: 'main',
+                completed,
+            }),
+        ).toBe(PRODUCTION_TARGET)
+        expect(
+            resolveDeploymentTarget({ detailsUrl: DEV_BUILD_URL, branch: 'dev', completed }),
+        ).toBe(DEV_TARGET)
     })
 
-    test('trusts the Cloudflare build link over the check suite branch', () => {
-        expect(resolveDeploymentTarget({ detailsUrl: DEV_BUILD_URL, branch: 'main' })).toBe(
-            DEV_TARGET,
-        )
-        expect(resolveDeploymentTarget({ detailsUrl: PRODUCTION_BUILD_URL, branch: 'dev' })).toBe(
-            PRODUCTION_TARGET,
-        )
+    test('trusts a completed build link over the check suite branch', () => {
+        expect(
+            resolveDeploymentTarget({ detailsUrl: DEV_BUILD_URL, branch: 'main', completed }),
+        ).toBe(DEV_TARGET)
+        expect(
+            resolveDeploymentTarget({ detailsUrl: PRODUCTION_BUILD_URL, branch: 'dev', completed }),
+        ).toBe(PRODUCTION_TARGET)
+    })
+
+    test('uses the branch while a build runs, because its link is always /builds/<id>', () => {
+        const running = { detailsUrl: IN_PROGRESS_BUILD_URL, completed: false }
+        expect(resolveDeploymentTarget({ ...running, branch: 'dev' })).toBe(DEV_TARGET)
+        expect(resolveDeploymentTarget({ ...running, branch: 'main' })).toBe(PRODUCTION_TARGET)
+        expect(resolveDeploymentTarget({ ...running, branch: 'top-page-redesign' })).toBeNull()
     })
 
     test('skips feature branch Previews', () => {
-        expect(resolveDeploymentTarget({ detailsUrl: FEATURE_BUILD_URL, branch: 'dev' })).toBeNull()
         expect(
-            resolveDeploymentTarget({ detailsUrl: null, branch: 'top-page-redesign' }),
+            resolveDeploymentTarget({ detailsUrl: FEATURE_BUILD_URL, branch: 'dev', completed }),
         ).toBeNull()
-        expect(resolveDeploymentTarget({ detailsUrl: null, branch: null })).toBeNull()
+        expect(
+            resolveDeploymentTarget({ detailsUrl: null, branch: 'top-page-redesign', completed }),
+        ).toBeNull()
+        expect(resolveDeploymentTarget({ detailsUrl: null, branch: null, completed })).toBeNull()
     })
 
     test('falls back to the branch when the build link is unrecognised', () => {
-        expect(resolveDeploymentTarget({ detailsUrl: null, branch: 'main' })).toBe(
+        expect(resolveDeploymentTarget({ detailsUrl: null, branch: 'main', completed })).toBe(
             PRODUCTION_TARGET,
         )
-        expect(resolveDeploymentTarget({ detailsUrl: null, branch: 'dev' })).toBe(DEV_TARGET)
+        expect(resolveDeploymentTarget({ detailsUrl: null, branch: 'dev', completed })).toBe(
+            DEV_TARGET,
+        )
     })
 })
 
@@ -224,9 +265,10 @@ describe('syncDeployment', () => {
             environment: 'production',
             deploymentId: 901,
             state: 'success',
+            retiredDeploymentIds: [],
         })
         expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-            `GET /repos/liry24/liry24.com/deployments?sha=${SHA}&environment=production&task=deploy&per_page=100`,
+            `GET /repos/liry24/liry24.com/deployments?sha=${SHA}&task=deploy&per_page=100`,
             'POST /repos/liry24/liry24.com/deployments',
             'POST /repos/liry24/liry24.com/deployments/901/statuses',
         ])
@@ -245,13 +287,39 @@ describe('syncDeployment', () => {
         })
     })
 
+    test('records a running build under its branch environment', async () => {
+        const { fetchFn, calls } = createGithubMock({})
+        const result = await syncDeployment({
+            repo: REPO,
+            checkRun: makeCheckRun({
+                status: 'in_progress',
+                conclusion: null,
+                detailsUrl: IN_PROGRESS_BUILD_URL,
+            }),
+            token: 't',
+            fetchFn,
+        })
+
+        expect(result).toMatchObject({
+            action: 'created',
+            environment: 'dev',
+            state: 'in_progress',
+        })
+        expect(calls[1]?.body).toMatchObject({ environment: 'dev', production_environment: false })
+        expect(calls[2]?.body).toEqual({
+            state: 'in_progress',
+            description: 'Cloudflare Workers Builds is running',
+            log_url: IN_PROGRESS_BUILD_URL,
+        })
+    })
+
     test('adds the completion status to the deployment created for the same build', async () => {
         const { fetchFn, calls } = createGithubMock({
             deployments: [
-                { id: 700, payload: { cloudflare_build_id: 'older-build' } },
-                { id: 701, payload: { cloudflare_build_id: BUILD_ID } },
+                makeDeployment(700, 'dev', 'older-build'),
+                makeDeployment(701, 'dev', BUILD_ID),
             ],
-            latestStatus: 'in_progress',
+            latestStatuses: new Map([[701, 'in_progress']]),
         })
         const result = await syncDeployment({
             repo: REPO,
@@ -266,10 +334,66 @@ describe('syncDeployment', () => {
         ])
     })
 
+    test('does not reopen a finished deployment for a late in-progress event', async () => {
+        const { fetchFn, calls } = createGithubMock({
+            deployments: [makeDeployment(701, 'dev', BUILD_ID)],
+            latestStatuses: new Map([[701, 'success']]),
+        })
+        const result = await syncDeployment({
+            repo: REPO,
+            checkRun: makeCheckRun({
+                status: 'in_progress',
+                conclusion: null,
+                detailsUrl: IN_PROGRESS_BUILD_URL,
+            }),
+            token: 't',
+            fetchFn,
+        })
+
+        expect(result).toMatchObject({ action: 'unchanged', deploymentId: 701 })
+        expect(calls.some((call) => call.method === 'POST')).toBe(false)
+    })
+
+    test('retires a running record that the completed build shows was for another environment', async () => {
+        const { fetchFn, calls } = createGithubMock({
+            deployments: [makeDeployment(800, 'production', BUILD_ID)],
+            latestStatuses: new Map([[800, 'in_progress']]),
+        })
+        const result = await syncDeployment({
+            repo: REPO,
+            checkRun: makeCheckRun({ headBranch: 'main' }),
+            token: 't',
+            fetchFn,
+        })
+
+        expect(result).toMatchObject({
+            action: 'created',
+            environment: 'dev',
+            deploymentId: 901,
+            retiredDeploymentIds: [800],
+        })
+        expect(
+            calls.filter((call) => call.method === 'POST').map((call) => [call.path, call.body]),
+        ).toEqual([
+            [
+                '/repos/liry24/liry24.com/deployments/800/statuses',
+                { state: 'inactive', description: 'Cloudflare built this for dev' },
+            ],
+            [
+                '/repos/liry24/liry24.com/deployments',
+                expect.objectContaining({ environment: 'dev' }),
+            ],
+            [
+                '/repos/liry24/liry24.com/deployments/901/statuses',
+                expect.objectContaining({ state: 'success' }),
+            ],
+        ])
+    })
+
     test('does not repeat a status that is already recorded', async () => {
         const { fetchFn, calls } = createGithubMock({
-            deployments: [{ id: 701, payload: { cloudflare_build_id: BUILD_ID } }],
-            latestStatus: 'success',
+            deployments: [makeDeployment(701, 'dev', BUILD_ID)],
+            latestStatuses: new Map([[701, 'success']]),
         })
         const result = await syncDeployment({
             repo: REPO,
@@ -284,7 +408,8 @@ describe('syncDeployment', () => {
 
     test('creates a new deployment for a rebuild of the same commit', async () => {
         const { fetchFn } = createGithubMock({
-            deployments: [{ id: 700, payload: { cloudflare_build_id: 'older-build' } }],
+            deployments: [makeDeployment(700, 'dev', 'older-build')],
+            latestStatuses: new Map([[700, 'success']]),
         })
         const result = await syncDeployment({
             repo: REPO,
@@ -332,6 +457,7 @@ describe('syncDeployment', () => {
             dryRun: true,
             environment: 'dev',
             state: 'success',
+            retiredDeploymentIds: [],
         })
         expect(calls.every((call) => call.method === 'GET')).toBe(true)
     })
@@ -357,6 +483,25 @@ describe('findWorkersBuildCheckRun', () => {
         expect(calls[0]?.path).toBe(
             `/repos/liry24/liry24.com/commits/${SHA}/check-runs?check_name=Workers+Builds%3A+liry24-com&filter=all&per_page=100`,
         )
+    })
+
+    test('ignores the never-completed opening run once its build has completed', async () => {
+        const { fetchFn } = createGithubMock({
+            checkRuns: [
+                makeOpeningCheckRunPayload(20, 'build-a'),
+                makeCheckRunPayload(21, DEV_BUILD_URL, { external_id: 'build-a' }),
+                makeOpeningCheckRunPayload(30, 'build-b'),
+            ],
+        })
+
+        // build-a finished as a dev Preview, so its opening run must not count as production.
+        await expect(
+            findWorkersBuildCheckRun({ repo: REPO, sha: SHA, branch: 'dev', fetchFn }),
+        ).resolves.toMatchObject({ id: 21 })
+        // build-b is still running, so its opening run is the only record of it.
+        await expect(
+            findWorkersBuildCheckRun({ repo: REPO, sha: SHA, branch: 'main', fetchFn }),
+        ).resolves.toMatchObject({ id: 30, status: 'in_progress' })
     })
 
     test('returns null for branches without an environment', async () => {

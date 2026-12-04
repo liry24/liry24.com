@@ -60,7 +60,7 @@ export interface DeploymentRequest {
 }
 
 export interface DeploymentStatusRequest {
-    state: DeploymentState
+    state: DeploymentState | 'inactive'
     description: string
     log_url?: string
     environment_url?: string
@@ -74,12 +74,21 @@ export interface SyncDeploymentResult {
     environment?: string
     deploymentId?: number
     state?: DeploymentState
+    retiredDeploymentIds?: Array<number>
 }
 
 interface ExistingDeployment {
     id: number
+    environment: string | null
     buildId: string | null
 }
+
+const FINAL_STATUS_STATES: ReadonlySet<string> = new Set([
+    'success',
+    'failure',
+    'error',
+    'inactive',
+])
 
 function branchTarget(branch: string): DeploymentTarget | null {
     switch (branch) {
@@ -159,16 +168,22 @@ export function classifyWorkersBuildUrl(detailsUrl: string | null): WorkersBuild
 }
 
 /**
- * Prefers what Cloudflare actually built (the dashboard link), because one commit can be pushed to
- * both `dev` and `main`, and the check suite then reports only one of those branches.
+ * Workers Builds opens every build with an in-progress check run that always links to
+ * `/builds/<uuid>`, even for Previews, and reports the result in a second, completed check run
+ * that links to the real target. So a completed run's link decides the environment (one commit can
+ * be pushed to both `dev` and `main`, and the check suite then names only one branch), and a
+ * running build falls back to its branch.
  */
 export function resolveDeploymentTarget(options: {
     detailsUrl: string | null
     branch: string | null
+    completed: boolean
 }): DeploymentTarget | null {
-    const build = classifyWorkersBuildUrl(options.detailsUrl)
-    if (build?.kind === 'production') return PRODUCTION_TARGET
-    if (build?.kind === 'preview') return previewAliasTarget(build.alias)
+    if (options.completed) {
+        const build = classifyWorkersBuildUrl(options.detailsUrl)
+        if (build?.kind === 'production') return PRODUCTION_TARGET
+        if (build?.kind === 'preview') return previewAliasTarget(build.alias)
+    }
     return options.branch ? branchTarget(options.branch) : null
 }
 
@@ -247,7 +262,8 @@ function parseExistingDeployment(value: unknown): ExistingDeployment | null {
         typeof payload === 'object' && payload !== null && 'cloudflare_build_id' in payload
             ? optionalString(payload.cloudflare_build_id)
             : null
-    return { id: value.id, buildId }
+    const environment = optionalString('environment' in value ? value.environment : null)
+    return { id: value.id, environment, buildId }
 }
 
 function parseDeploymentList(value: unknown): Array<ExistingDeployment> {
@@ -325,8 +341,9 @@ function repoPath(repo: RepositorySlug): string {
 
 /**
  * Mirrors one Workers Builds check run into GitHub Deployments. A build maps to one deployment
- * (matched by the Cloudflare build ID), so the `created` and `completed` events of a build share
- * a deployment, and running the sync again does not add duplicate statuses.
+ * (matched by the Cloudflare build ID), so the in-progress and completed check runs of a build
+ * share a deployment, a late in-progress event never reopens a finished deployment, and running
+ * the sync again does not add duplicate statuses.
  */
 export async function syncDeployment(options: {
     repo: RepositorySlug
@@ -343,8 +360,9 @@ export async function syncDeployment(options: {
     if (!isWorkersBuildCheckRun(checkRun))
         return { action: 'skipped', dryRun, reason: `not a ${WORKERS_BUILDS_CHECK_NAME} check run` }
 
+    const completed = checkRun.status === 'completed'
     const branch = options.branch === undefined ? checkRun.headBranch : options.branch
-    const target = resolveDeploymentTarget({ detailsUrl: checkRun.detailsUrl, branch })
+    const target = resolveDeploymentTarget({ detailsUrl: checkRun.detailsUrl, branch, completed })
     if (!target) {
         return {
             action: 'skipped',
@@ -355,9 +373,15 @@ export async function syncDeployment(options: {
 
     const state = mapCheckRunToState(checkRun)
     const base = repoPath(repo)
+    const readLatestState = (deploymentId: number): Promise<string | null> =>
+        githubRequest(
+            fetchFn,
+            token,
+            `${base}/deployments/${deploymentId}/statuses?per_page=1`,
+            parseLatestStatusState,
+        )
     const query = new URLSearchParams({
         sha: checkRun.headSha,
-        environment: target.environment,
         task: DEPLOYMENT_TASK,
         per_page: '100',
     })
@@ -367,24 +391,50 @@ export async function syncDeployment(options: {
         `${base}/deployments?${query.toString()}`,
         parseDeploymentList,
     )
-    const match = checkRun.externalId
-        ? existing.find((deployment) => deployment.buildId === checkRun.externalId)
-        : existing[0]
+    const sameBuild = existing.filter((deployment) =>
+        checkRun.externalId
+            ? deployment.buildId === checkRun.externalId
+            : deployment.environment === target.environment,
+    )
+    const match = sameBuild.find((deployment) => deployment.environment === target.environment)
+
+    // While a build runs, it is recorded under its branch's environment; if the completed check
+    // run shows Cloudflare built it for the other environment, retire that record.
+    const retiredDeploymentIds: Array<number> = []
+    if (completed && checkRun.externalId) {
+        for (const deployment of sameBuild) {
+            if (deployment.environment === target.environment) continue
+            if ((await readLatestState(deployment.id)) === 'inactive') continue
+            retiredDeploymentIds.push(deployment.id)
+            if (dryRun) continue
+            await githubRequest(
+                fetchFn,
+                token,
+                `${base}/deployments/${deployment.id}/statuses`,
+                ignoreResponse,
+                {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        state: 'inactive',
+                        description: `Cloudflare built this for ${target.environment}`,
+                    } satisfies DeploymentStatusRequest),
+                },
+            )
+        }
+    }
 
     if (match) {
-        const latestState = await githubRequest(
-            fetchFn,
-            token,
-            `${base}/deployments/${match.id}/statuses?per_page=1`,
-            parseLatestStatusState,
-        )
-        if (latestState === state) {
+        const latestState = await readLatestState(match.id)
+        const reopensFinishedDeployment =
+            latestState !== null && FINAL_STATUS_STATES.has(latestState) && !completed
+        if (latestState === state || reopensFinishedDeployment) {
             return {
                 action: 'unchanged',
                 dryRun,
                 environment: target.environment,
                 deploymentId: match.id,
                 state,
+                retiredDeploymentIds,
             }
         }
     }
@@ -396,6 +446,7 @@ export async function syncDeployment(options: {
             environment: target.environment,
             deploymentId: match?.id,
             state,
+            retiredDeploymentIds,
         }
     }
 
@@ -423,13 +474,15 @@ export async function syncDeployment(options: {
         environment: target.environment,
         deploymentId,
         state,
+        retiredDeploymentIds,
     }
 }
 
 /**
  * Finds the Workers Builds check run for a commit when the sync runs by hand. One commit can have a
- * production build and a `dev` Preview build, so the newest run that maps to the branch's
- * environment wins.
+ * production build and a `dev` Preview build, so the newest completed run built for the branch's
+ * environment wins. The REST API omits the branch of a running build, so a running build is used
+ * only when no completed build matches.
  */
 export async function findWorkersBuildCheckRun(options: {
     repo: RepositorySlug
@@ -453,13 +506,30 @@ export async function findWorkersBuildCheckRun(options: {
         parseCheckRunList,
     )
 
-    const matching = checkRuns.filter(
-        (checkRun) =>
-            isWorkersBuildCheckRun(checkRun) &&
-            resolveDeploymentTarget({ detailsUrl: checkRun.detailsUrl, branch: options.branch }) ===
-                target,
+    const buildRuns = checkRuns.filter(isWorkersBuildCheckRun)
+    const completedRuns = buildRuns.filter((run) => run.status === 'completed')
+    // The in-progress check run that opens each build is never completed; once the build has a
+    // completed run, only that one shows which environment it was built for.
+    const completedBuildIds = new Set(completedRuns.map((run) => run.externalId))
+    const runningRuns = buildRuns.filter(
+        (run) => run.status !== 'completed' && !completedBuildIds.has(run.externalId),
     )
-    return matching.toSorted((left, right) => right.id - left.id)[0] ?? null
+    const newestFor = (
+        runs: ReadonlyArray<WorkersBuildCheckRun>,
+        completed: boolean,
+    ): WorkersBuildCheckRun | undefined =>
+        runs
+            .filter(
+                (run) =>
+                    resolveDeploymentTarget({
+                        detailsUrl: run.detailsUrl,
+                        branch: options.branch,
+                        completed,
+                    }) === target,
+            )
+            .toSorted((left, right) => right.id - left.id)[0]
+
+    return newestFor(completedRuns, true) ?? newestFor(runningRuns, false) ?? null
 }
 
 function readArg(argv: ReadonlyArray<string>, name: string): string | undefined {
@@ -530,6 +600,9 @@ export async function runCli(argv: ReadonlyArray<string>): Promise<number> {
         result.state ? `state=${result.state}` : null,
         result.deploymentId ? `deployment=${result.deploymentId}` : null,
         `sha=${checkRun.headSha.slice(0, 7)}`,
+        result.retiredDeploymentIds?.length
+            ? `retired=${result.retiredDeploymentIds.join(',')}`
+            : null,
         result.reason ? `reason="${result.reason}"` : null,
         result.dryRun ? '(dry-run)' : null,
     ].filter((part) => part !== null)
