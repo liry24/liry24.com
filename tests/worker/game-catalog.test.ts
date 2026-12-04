@@ -141,11 +141,8 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
 test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
     'game stats and post mentions auto-register games on save via the IGDB emulator without leaking failed drafts',
     async () => {
-        // Without Twitch credentials, `@liry24/igdb` serves its emulator under NODE_ENV=test.
-        const app = await builtWorker({
-            env: { NODE_ENV: 'test' },
-            secrets: { IGDB_CLIENT_SECRET: '' },
-        })
+        // Without Twitch credentials, the synthetic test runtime falls back to the IGDB emulator.
+        const app = await builtWorker({ secrets: { IGDB_CLIENT_SECRET: '' } })
         try {
             const admin = await app.session('emulator-admin')
             const fetch = app.server.fetch.bind(app.server)

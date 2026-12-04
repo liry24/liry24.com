@@ -32,7 +32,7 @@
         "@iconify-json/lucide": "^1.2.164",
         "@iconify-json/mingcute": "^1.2.10",
         "@iconify-json/simple-icons": "^1.2.105",
-        "@liry24/igdb": "^4.2.0",
+        "@liry24/igdb": "^4.3.0",
         "@liry24/ui": "workspace:*",
         "@lucasmarkes/hairline": "^0.5.1",
         "@nuxt/image": "^2.2.1",

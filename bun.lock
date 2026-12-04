@@ -11,7 +11,7 @@
         "@iconify-json/lucide": "^1.2.164",
         "@iconify-json/mingcute": "^1.2.10",
         "@iconify-json/simple-icons": "^1.2.105",
-        "@liry24/igdb": "^4.2.0",
+        "@liry24/igdb": "^4.3.0",
         "@liry24/ui": "workspace:*",
         "@lucasmarkes/hairline": "^0.5.1",
         "@nuxt/image": "^2.2.1",
@@ -576,7 +576,7 @@
 
     "@libsql/win32-x64-msvc": ["@libsql/win32-x64-msvc@0.5.29", "", { "os": "win32", "cpu": "x64" }, "sha512-4/0CvEdhi6+KjMxMaVbFM2n2Z44escBRoEYpR+gZg64DdetzGnYm8mcNLcoySaDJZNaBd6wz5DNdgRmcI4hXcg=="],
 
-    "@liry24/igdb": ["@liry24/igdb@4.2.0", "", { "peerDependencies": { "@vite-hub/kv": ">=0.7.0", "vite-hub": ">=0.7.0" }, "optionalPeers": ["@vite-hub/kv", "vite-hub"] }, "sha512-ziXEsl2gkpne4urEu3Qnoybbf4A2JA3YTg/vDn2u5YScVyCTGT71qlBrAY/ud80+bqIxlIi+wRTF1L09P455+g=="],
+    "@liry24/igdb": ["@liry24/igdb@4.3.0", "", { "peerDependencies": { "@vite-hub/kv": ">=0.7.0", "vite-hub": ">=0.7.0" }, "optionalPeers": ["@vite-hub/kv", "vite-hub"] }, "sha512-c3z9bdQLZ47wnIdgnz30jMH1PUngGfYiAx3FeB4mYRuIBsQWQI6k2wOhEeMleBK+i8IHbwogANYLmJnLqnOgbw=="],
 
     "@liry24/ui": ["@liry24/ui@workspace:packages/ui"],
 

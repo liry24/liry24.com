@@ -13,9 +13,8 @@ export const serverEnv = {
     POCKET_ID_ISSUER: env({ default: 'https://sso.liry24.com' }),
     POCKET_ID_ADMIN_EMAIL: env({ optional: true }),
     POCKET_ID_ADMIN_SUB: env({ optional: true }),
-    // Reads IGDB_CLIENT_ID and IGDB_CLIENT_SECRET. The emulator switch stays out of
-    // Server Env; server/utils/igdb.ts gates it to non-production runtimes.
-    igdb: igdbEnv({ emulator: false }),
+    // Reads IGDB_CLIENT_ID and IGDB_CLIENT_SECRET.
+    igdb: igdbEnv(),
     GOOGLE_GENERATIVE_AI_API_KEY: env({ secret: true, optional: true }),
     VITEHUB_CONTENT_KEY: env({ secret: true, optional: true }),
 }

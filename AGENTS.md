@@ -11,7 +11,7 @@
 - **Server env & secrets**: Declare server env keys in `env.ts` (never add test-only flags there) and unseal `{ secret: true }` values with `readSecretValue` (`server/utils/secret.ts`), since ViteHub wraps them in `SecretEnv`.
 - **Single-owner auth**: Keep authentication restricted to single-owner Pocket ID OIDC; do not enable passwordless, username, account-linking endpoints, or legacy providers.
 - **Editorial assistant**: Keep admin authorization enforced at both `webChat.route.admission.authenticate` (before payload validation) and `defineAgent.invoker`. Use direct `@ai-sdk/google` only; do not reintroduce ChatGPT or Cloudflare AI Gateway fallbacks.
-- **IGDB**: Use `@liry24/igdb/vitehub` natively. Without Twitch credentials it serves its emulator only in dev/test runtimes (`NODE_ENV=development`/`test`, Vitest) and returns `IGDB_CONFIG_MISSING` in production, so do not add app-side emulator flags.
+- **IGDB**: Use `@liry24/igdb/vitehub` natively (`.cache()`, `mode()`, `@liry24/igdb/images`, and `@liry24/igdb/testing` in tests). Without Twitch credentials, `server/utils/igdb.ts` passes `emulator: 'fallback'` only under `nuxt dev` and `isSyntheticRuntime()`, so deployments return `IGDB_CONFIG_MISSING`. Do not declare `IGDB_USE_EMULATOR` or add IGDB-specific emulator flags.
 - **Shared public R2 bucket**: `STORAGE` is a single public bucket shared by CMS media and content workspace storage, so unpublished draft/revision blobs are not isolated in a private bucket.
 
 ## Deployment & Cloudflare
