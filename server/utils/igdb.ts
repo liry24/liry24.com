@@ -1,39 +1,16 @@
-import { createIgdbClient, createMemoryTokenCache, eq, IgdbError } from '@liry24/igdb'
-import type { IgdbClient } from '@liry24/igdb'
+import { eq } from '@liry24/igdb'
+import { igdbErrors, useIgdb } from '@liry24/igdb/vitehub'
 import { log } from 'evlog'
 import { defineCachedFunction } from 'vite-hub/cache'
 import { z } from 'zod'
 
-interface IgdbCredentials {
-    client?: string
-    secret?: string
-}
-
 type IgdbQuery = { search: string } | { id: number } | { slug: string }
 
 const IGDB_TIMEOUT_MS = 5000
+// Twitch tokens share the CACHE namespace with Nitro's cache entries.
+const IGDB_TOKEN_CACHE_PREFIX = 'igdb-token:'
 
-// Cache only plain token data across requests; never store Promises or stateful clients across requests in workerd.
-const tokenCache = createMemoryTokenCache()
 let emulatorLogged = false
-
-function readIgdbCredentials(): IgdbCredentials {
-    try {
-        const env = useServerEnv()
-        const client =
-            typeof env.IGDB_CLIENT_ID === 'string' && env.IGDB_CLIENT_ID
-                ? env.IGDB_CLIENT_ID
-                : readProcessEnv('IGDB_CLIENT_ID')
-        const secret =
-            readSecretValue(env.IGDB_CLIENT_SECRET) ?? readProcessEnv('IGDB_CLIENT_SECRET')
-        return { client, secret }
-    } catch {
-        return {
-            client: readProcessEnv('IGDB_CLIENT_ID'),
-            secret: readProcessEnv('IGDB_CLIENT_SECRET'),
-        }
-    }
-}
 
 function isNonProductionRuntime(): boolean {
     return (
@@ -43,35 +20,46 @@ function isNonProductionRuntime(): boolean {
     )
 }
 
-export function isIgdbEmulatorEnabled(credentials?: IgdbCredentials): boolean {
+function hasIgdbCredentials(): boolean {
+    try {
+        const { igdb } = useServerEnv()
+        return Boolean(igdb.clientId && readSecretValue(igdb.clientSecret))
+    } catch {
+        return false
+    }
+}
+
+/**
+ * Production never uses the emulator. Tests opt in with `LIRY24_IGDB_EMULATOR`, and the dev server
+ * falls back to it while Twitch credentials are missing.
+ */
+export function isIgdbEmulatorEnabled(): boolean {
     if (!isNonProductionRuntime()) return false
 
     if (readProcessEnv('LIRY24_IGDB_EMULATOR') === 'true') return true
 
-    const resolved = credentials ?? readIgdbCredentials()
-    return import.meta.dev && !readProcessEnv('VITEST') && (!resolved.client || !resolved.secret)
+    return import.meta.dev && !readProcessEnv('VITEST') && !hasIgdbCredentials()
 }
 
-function logIgdbFailure(error: unknown, credentials: IgdbCredentials): void {
-    if (error instanceof IgdbError) {
-        log.error({
-            event: 'igdb.request_failed',
-            code: error.code,
-            phase: error.phase,
-            status: error.status ?? null,
-            retryAfter: error.retryAfter ?? null,
-            message: error.message,
+function igdbFailure(error: unknown) {
+    if (igdbErrors.IGDB_CONFIG_MISSING.is(error)) {
+        log.error({ event: 'igdb.credentials_missing', envKey: error.data.envKey ?? null })
+        return createError({
+            status: 503,
+            statusText: 'IGDB search is not configured. Saved games are still available.',
         })
-        return
     }
-    let sanitized = error instanceof Error ? error.message : String(error)
-    if (credentials.client) sanitized = sanitized.replaceAll(credentials.client, '[redacted]')
-    if (credentials.secret) sanitized = sanitized.replaceAll(credentials.secret, '[redacted]')
-
-    log.error({
-        event: 'igdb.unexpected_error',
-        name: error instanceof Error ? error.name : 'UnknownError',
-        message: sanitized,
+    log.error(
+        igdbErrors.is(error)
+            ? { event: 'igdb.request_failed', code: error.code, why: error.why, ...error.data }
+            : {
+                  event: 'igdb.unexpected_error',
+                  name: error instanceof Error ? error.name : 'UnknownError',
+              },
+    )
+    return createError({
+        status: 502,
+        statusText: 'IGDB is unavailable. Continue writing or choose a saved game.',
     })
 }
 
@@ -84,54 +72,29 @@ const resultSchema = z.array(
     }),
 )
 
-async function resolveIgdbClient(
-    credentials: IgdbCredentials,
-): Promise<{ client: IgdbClient; source: GameSearchSource }> {
-    if (isIgdbEmulatorEnabled(credentials)) {
-        if (!emulatorLogged) {
-            emulatorLogged = true
-            log.info({ event: 'igdb.emulator_active' })
-        }
-        const { createIgdbEmulator } = await import('@liry24/igdb/emulator')
-        return {
-            client: createIgdbClient({
-                emulator: createIgdbEmulator(),
-                timeoutMs: IGDB_TIMEOUT_MS,
-            }),
-            source: 'emulator',
-        }
-    }
+async function runIgdbQuery(query: IgdbQuery, emulator: boolean): Promise<Array<unknown>> {
+    const games = useIgdb({
+        emulator,
+        timeoutMs: IGDB_TIMEOUT_MS,
+        kv: {
+            prefix: IGDB_TOKEN_CACHE_PREFIX,
+            onError: (_error, operation) =>
+                log.warn({ event: 'igdb.token_cache_failed', operation }),
+        },
+    })
+        .query('games')
+        .fields('id', 'slug', 'name', 'cover.image_id')
 
-    if (!credentials.client || !credentials.secret) {
-        log.error({
-            event: 'igdb.credentials_missing',
-            hasClientId: Boolean(credentials.client),
-            hasClientSecret: Boolean(credentials.secret),
-        })
-        throw createError({
-            status: 503,
-            statusText: 'IGDB search is not configured. Saved games are still available.',
-        })
-    }
+    const [error, response] =
+        'id' in query
+            ? await games.where((game) => eq(game.id, query.id)).limit(1)
+            : 'slug' in query
+              ? await games.where((game) => eq(game.slug, query.slug)).limit(1)
+              : await games.search(query.search).limit(10)
+    // Throw so a cached query can serve its stale result when IGDB fails.
+    if (error) throw error
 
-    return {
-        client: createIgdbClient({
-            clientId: credentials.client,
-            clientSecret: credentials.secret,
-            tokenCache,
-            timeoutMs: IGDB_TIMEOUT_MS,
-        }),
-        source: 'igdb',
-    }
-}
-
-async function runIgdbQuery(client: IgdbClient, query: IgdbQuery): Promise<Array<unknown>> {
-    const games = client.query('games').fields('id', 'slug', 'name', 'cover.image_id')
-    if ('id' in query) return await games.where((game) => eq(game.id, query.id)).limit(1)
-
-    if ('slug' in query) return await games.where((game) => eq(game.slug, query.slug)).limit(1)
-
-    return await games.search(query.search).limit(10)
+    return response
 }
 
 function igdbQueryKey(query: IgdbQuery): string {
@@ -141,11 +104,7 @@ function igdbQueryKey(query: IgdbQuery): string {
 }
 
 const cachedLiveIgdbQuery = defineCachedFunction(
-    async (_cacheKey: string, query: IgdbQuery) => {
-        const credentials = readIgdbCredentials()
-        const { client } = await resolveIgdbClient(credentials)
-        return await runIgdbQuery(client, query)
-    },
+    async (_cacheKey: string, query: IgdbQuery) => await runIgdbQuery(query, false),
     {
         name: 'igdb-query',
         maxAge: 3600,
@@ -158,21 +117,20 @@ const cachedLiveIgdbQuery = defineCachedFunction(
 export async function queryIgdbWithSource(
     query: IgdbQuery,
 ): Promise<{ games: Array<GameSearchResult>; source: GameSearchSource }> {
-    const credentials = readIgdbCredentials()
-    const { client, source } = await resolveIgdbClient(credentials)
+    const emulator = isIgdbEmulatorEnabled()
+    if (emulator && !emulatorLogged) {
+        emulatorLogged = true
+        log.info({ event: 'igdb.emulator_active' })
+    }
 
     let response: Array<unknown>
     try {
         response =
-            source === 'igdb' && readProcessEnv('VITEST') !== 'true'
+            !emulator && readProcessEnv('VITEST') !== 'true'
                 ? await cachedLiveIgdbQuery(igdbQueryKey(query), query)
-                : await runIgdbQuery(client, query)
+                : await runIgdbQuery(query, emulator)
     } catch (error) {
-        logIgdbFailure(error, credentials)
-        throw createError({
-            status: 502,
-            statusText: 'IGDB is unavailable. Continue writing or choose a saved game.',
-        })
+        throw igdbFailure(error)
     }
 
     const parsed = resultSchema.safeParse(response)
@@ -193,7 +151,7 @@ export async function queryIgdbWithSource(
     }
 
     return {
-        source,
+        source: emulator ? 'emulator' : 'igdb',
         games: parsed.data.map((game) => ({
             igdbId: game.id,
             slug: game.slug,

@@ -17,6 +17,7 @@ const baseURL =
     process.env.NUXT_PUBLIC_SITE_URL || (isPreview ? previewSiteUrl : 'https://liry24.com')
 const imagesDomain = isPreview ? baseURL : 'https://images.liry24.com'
 const igdbClientId = process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p'
+const cacheNamespaceId = '7eea3a5a0f2f468397b8e6c5ea2791e8'
 const title = 'Liry24'
 const diagnostics = process.env.NUXT_DIAGNOSTICS === '1'
 const isModelOrWasmAsset = (file: string | undefined) =>
@@ -85,7 +86,13 @@ export default defineNuxtConfig({
         cache: {
             driver: 'cloudflare',
             binding: 'CACHE',
-            namespaceId: '7eea3a5a0f2f468397b8e6c5ea2791e8',
+            namespaceId: cacheNamespaceId,
+        },
+        // Shares the CACHE namespace; @liry24/igdb keeps Twitch tokens here across isolates.
+        kv: {
+            driver: 'cloudflare',
+            binding: 'CACHE',
+            namespaceId: cacheNamespaceId,
         },
         blob: { serve: { access: 'public', route: '/media' } },
         schedule: {

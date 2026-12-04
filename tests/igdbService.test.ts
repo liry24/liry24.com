@@ -1,7 +1,39 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
+const TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
+const GAMES_URL = 'https://api.igdb.com/v4/games'
+
+const { kvEntries } = vi.hoisted(() => ({ kvEntries: new Map<string, unknown>() }))
+
+// Server Env as `igdbEnv()` declares it, read from the stubbed process env on each call.
+vi.mock('vite-hub/env', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useServerEnv: () => ({
+        igdb: {
+            clientId: process.env.IGDB_CLIENT_ID || undefined,
+            clientSecret: process.env.IGDB_CLIENT_SECRET || undefined,
+        },
+    }),
+}))
+
+// A KV store shared by every module instance, like Workers KV across isolates.
+vi.mock('vite-hub/kv', () => ({
+    kv: {
+        get: async (key: string) => [undefined, kvEntries.get(key) ?? null] as const,
+        set: async (key: string, value: unknown) => {
+            kvEntries.set(key, value)
+            return [undefined] as const
+        },
+        delete: async (key: string) => {
+            kvEntries.delete(key)
+            return [undefined] as const
+        },
+    },
+}))
+
 beforeEach(() => {
     vi.resetModules()
+    kvEntries.clear()
     vi.stubEnv('IGDB_CLIENT_ID', 'synthetic-client')
     vi.stubEnv('IGDB_CLIENT_SECRET', 'synthetic-secret')
 })
@@ -9,6 +41,10 @@ afterEach(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
 })
+
+const tokenRequests = (fetch: { mock: { calls: Array<Array<unknown>> } }) =>
+    fetch.mock.calls.filter(([url]) => url === TOKEN_URL)
+
 test('IGDB keeps exact identity, validates images and caches OAuth credentials without exposing them', async () => {
     const fetch = vi
         .fn()
@@ -40,6 +76,30 @@ test('IGDB keeps exact identity, validates images and caches OAuth credentials w
     expect(fetch.mock.calls[2]![1].body).toMatch(/\bwhere\s+id\s*=\s*1\s*;/)
     expect(fetch.mock.calls[3]![1].body).toMatch(/\bwhere\s+slug\s*=\s*"exact-igdb-slug"\s*;/)
 })
+
+test('Twitch tokens are shared across isolates through vite-hub/kv without storing credentials', async () => {
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) =>
+        url === TOKEN_URL
+            ? Response.json({ access_token: 'shared-token', expires_in: 3600 })
+            : Response.json([]),
+    )
+    vi.stubGlobal('fetch', fetch)
+    await (await import('../server/utils/igdb')).queryIgdb({ search: 'first' })
+
+    // A new isolate starts with an empty in-memory cache but reads the token from KV.
+    vi.resetModules()
+    await (await import('../server/utils/igdb')).queryIgdb({ search: 'second' })
+
+    expect(tokenRequests(fetch)).toHaveLength(1)
+    const apiCalls = fetch.mock.calls.filter(([url]) => url === GAMES_URL)
+    expect(apiCalls).toHaveLength(2)
+    expect(new Headers(apiCalls[1]![1]?.headers).get('authorization')).toBe('Bearer shared-token')
+    expect([...kvEntries.keys()]).toEqual([expect.stringMatching(/^igdb-token:/)])
+    const stored = JSON.stringify([...kvEntries])
+    expect(stored).not.toContain('synthetic-client')
+    expect(stored).not.toContain('synthetic-secret')
+})
+
 test('unavailable credentials, malformed results and network failures return safe errors', async () => {
     const fetch = vi
         .fn()
@@ -62,7 +122,7 @@ test('unavailable credentials, malformed results and network failures return saf
 
 test('credential rotation recreates the IGDB client instead of reusing its cached token', async () => {
     const fetch = vi.fn(async (url: string) =>
-        url === 'https://id.twitch.tv/oauth2/token'
+        url === TOKEN_URL
             ? Response.json({ access_token: 'synthetic-token', expires_in: 3600 })
             : Response.json([]),
     )
@@ -71,9 +131,7 @@ test('credential rotation recreates the IGDB client instead of reusing its cache
     await queryIgdb({ search: 'first' })
     vi.stubEnv('IGDB_CLIENT_SECRET', 'synthetic-rotated-secret')
     await queryIgdb({ search: 'second' })
-    expect(
-        fetch.mock.calls.filter(([url]) => url === 'https://id.twitch.tv/oauth2/token'),
-    ).toHaveLength(2)
+    expect(tokenRequests(fetch)).toHaveLength(2)
 })
 
 test('Cloudflare Workers redirect: error workaround uses manual mode and blocks 3xx responses', async () => {
@@ -83,7 +141,7 @@ test('Cloudflare Workers redirect: error workaround uses manual mode and blocks 
         if (init?.redirect === 'error')
             throw new TypeError('Invalid redirect value, must be one of "follow" or "manual"')
 
-        if (url === 'https://id.twitch.tv/oauth2/token')
+        if (url === TOKEN_URL)
             return Response.json({ access_token: 'synthetic-token', expires_in: 3600 })
 
         if (shouldRedirectApi)
@@ -107,10 +165,9 @@ test('an unsettled auth request never poisons subsequent queries across isolated
     let call = 0
     const fetch = vi.fn((url: string) => {
         call++
-        if (call === 1 && url === 'https://id.twitch.tv/oauth2/token')
-            return new Promise<Response>(() => {})
+        if (call === 1 && url === TOKEN_URL) return new Promise<Response>(() => {})
 
-        if (url === 'https://id.twitch.tv/oauth2/token')
+        if (url === TOKEN_URL)
             return Promise.resolve(Response.json({ access_token: 'fresh-token', expires_in: 3600 }))
 
         return Promise.resolve(Response.json([{ id: 7, slug: 'zelda', name: 'Zelda' }]))
@@ -123,16 +180,14 @@ test('an unsettled auth request never poisons subsequent queries across isolated
     expect(await queryIgdb({ search: 'zelda' })).toEqual([
         { igdbId: 7, slug: 'zelda', name: 'Zelda', cover: null },
     ])
-    expect(
-        fetch.mock.calls.filter(([url]) => url === 'https://id.twitch.tv/oauth2/token'),
-    ).toHaveLength(2)
+    expect(tokenRequests(fetch)).toHaveLength(2)
 })
 
 test('cached token returning 401 refreshes once and retries the IGDB request', async () => {
     let tokenCount = 0
     let expireCachedToken = false
     const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === 'https://id.twitch.tv/oauth2/token') {
+        if (url === TOKEN_URL) {
             tokenCount++
             return Response.json({ access_token: `token-${tokenCount}`, expires_in: 3600 })
         }
@@ -154,9 +209,7 @@ test('cached token returning 401 refreshes once and retries the IGDB request', a
         { igdbId: 9, slug: 'valorant', name: 'Valorant', cover: null },
     ])
     expect(tokenCount).toBe(2)
-    expect(
-        fetch.mock.calls.filter(([url]) => url === 'https://api.igdb.com/v4/games'),
-    ).toHaveLength(3)
+    expect(fetch.mock.calls.filter(([url]) => url === GAMES_URL)).toHaveLength(3)
 })
 
 test('emulator never activates in production, and serves fixture queries without fetch in test mode', async () => {
