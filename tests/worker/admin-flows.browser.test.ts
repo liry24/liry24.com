@@ -299,8 +299,10 @@ async function exercisePostEditor(page: Page) {
 test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
     'admin editorial flows handle icon search, entry editing, media uploads, scheduling, and reordering',
     async () => {
+        // Without Twitch credentials, `@liry24/igdb` serves its emulator under NODE_ENV=test.
         const app = await builtWorker({
-            env: { NUXT_PUBLIC_IMAGES_DOMAIN: '', LIRY24_IGDB_EMULATOR: 'true' },
+            env: { NUXT_PUBLIC_IMAGES_DOMAIN: '', NODE_ENV: 'test' },
+            secrets: { IGDB_CLIENT_SECRET: '' },
         })
         let browser: Browser | undefined
         const errors: Array<string> = []

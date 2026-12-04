@@ -110,8 +110,6 @@ export default defineConfig({
                     name: 'node',
                     include: ['tests/**/*.test.ts'],
                     exclude: ['tests/nuxt/**', 'tests/browser/**', 'tests/fixtures/**'],
-                    // Let tests mock the `vite-hub/env` and `vite-hub/kv` imports of `@liry24/igdb/vitehub`.
-                    server: { deps: { inline: ['@liry24/igdb'] } },
                 },
             },
             nuxtProject,
