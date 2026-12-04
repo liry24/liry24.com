@@ -1,4 +1,5 @@
 import { drizzle } from 'drizzle-orm/node-sqlite'
+import { getStandardContext } from 'vite-hub/runtime'
 import { expect, test, vi } from 'vitest'
 
 import importGame from '../server/api/admin/games/index.post'
@@ -25,15 +26,17 @@ test('IGDB import writes a live game immediately and concurrent imports share it
 
     const send = () => {
         const url = new URL('https://example.com/api/admin/games')
+        const req = new Request(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ igdbId }),
+        })
         return importGame({
-            req: new Request(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ igdbId }),
-            }),
+            req,
             url,
             res: { headers: new Headers() },
             context: {},
+            '~standard': getStandardContext(req),
         })
     }
 

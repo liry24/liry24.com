@@ -2,6 +2,7 @@
     "files.associations": {
         "*.css": "tailwindcss"
     },
+    "files.eol": "\n",
     "editor.quickSuggestions": {
         "strings": "on"
     },
