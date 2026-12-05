@@ -14,6 +14,9 @@ const modalGameStats = overlay.create(LazyGameStatsViewer)
 const { arts, socials, careers, skills, posts, statGames, findStatGameBySlug } =
     await useHomePortfolio()
 
+// Read once like an initial state: the post-card view transition already animates this section.
+const animatePostsEntrance = !route.meta.viewTransition
+
 const featuredProjects = [app.urls.avatio, app.urls.liriaGraphics]
 const secondaryProjects = [app.urls.presocial, app.urls.polarbearlab, app.urls.liria]
 
@@ -38,13 +41,10 @@ defineOgImage('Home.takumi', { width: 1200, height: 630 })
             class="flex w-full flex-col gap-14 sm:gap-16 lg:gap-20"
             :class="arts.length ? 'lg:w-1/2' : 'max-w-4xl'"
         >
-            <Motion
+            <nav
                 v-if="socials.length"
-                as="nav"
                 aria-label="Social links"
-                :initial="{ opacity: 0, y: 8 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.08 }"
+                class="animate-enter-up [animation-delay:80ms]"
             >
                 <ul class="flex flex-wrap items-center justify-start gap-1.5 sm:gap-2">
                     <li v-for="social in socials" :key="social.id">
@@ -60,16 +60,17 @@ defineOgImage('Home.takumi', { width: 1200, height: 630 })
                         />
                     </li>
                 </ul>
-            </Motion>
+            </nav>
 
-            <Motion
+            <section
                 v-if="posts.length"
-                as="section"
                 aria-labelledby="home-posts-heading"
-                :initial="route.meta.viewTransition ? false : { opacity: 0, y: 10 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.12 }"
-                class="flex flex-col gap-5"
+                :class="
+                    cn(
+                        'flex flex-col gap-5',
+                        animatePostsEntrance && 'animate-enter-up [animation-delay:120ms]',
+                    )
+                "
             >
                 <div class="flex items-center justify-between gap-4">
                     <h2
@@ -90,17 +91,13 @@ defineOgImage('Home.takumi', { width: 1200, height: 630 })
                 </div>
 
                 <PostCardGrid :posts="posts" heading-level="h3" share-first-cards />
-            </Motion>
+            </section>
 
             <USeparator v-if="posts.length" decorative />
 
-            <Motion
-                as="section"
+            <section
                 aria-labelledby="home-projects-heading"
-                :initial="{ opacity: 0, y: 10 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.16 }"
-                class="flex flex-col gap-8 sm:gap-10"
+                class="animate-enter-up flex flex-col gap-8 [animation-delay:160ms] sm:gap-10"
             >
                 <h2
                     id="home-projects-heading"
@@ -163,18 +160,14 @@ defineOgImage('Home.takumi', { width: 1200, height: 630 })
                         </NuxtLink>
                     </li>
                 </ul>
-            </Motion>
+            </section>
 
             <USeparator v-if="careers.length || skills.length || statGames.length" decorative />
 
-            <Motion
+            <section
                 v-if="careers.length"
-                as="section"
                 aria-labelledby="home-career-heading"
-                :initial="{ opacity: 0, y: 10 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.2 }"
-                class="flex flex-col gap-5"
+                class="animate-enter-up flex flex-col gap-5 [animation-delay:200ms]"
             >
                 <h2
                     id="home-career-heading"
@@ -200,16 +193,12 @@ defineOgImage('Home.takumi', { width: 1200, height: 630 })
                         </p>
                     </li>
                 </ol>
-            </Motion>
+            </section>
 
-            <Motion
+            <section
                 v-if="skills.length"
-                as="section"
                 aria-labelledby="home-skills-heading"
-                :initial="{ opacity: 0, y: 10 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.24 }"
-                class="flex flex-col gap-5"
+                class="animate-enter-up flex flex-col gap-5 [animation-delay:240ms]"
             >
                 <h2
                     id="home-skills-heading"
@@ -232,16 +221,12 @@ defineOgImage('Home.takumi', { width: 1200, height: 630 })
                         </UTooltip>
                     </li>
                 </ul>
-            </Motion>
+            </section>
 
-            <Motion
+            <section
                 v-if="statGames.length"
-                as="section"
                 aria-labelledby="home-game-stats-heading"
-                :initial="{ opacity: 0, y: 10 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :transition="{ delay: 0.28 }"
-                class="flex flex-col gap-5"
+                class="animate-enter-up flex flex-col gap-5 [animation-delay:280ms]"
             >
                 <h2
                     id="home-game-stats-heading"
@@ -258,7 +243,7 @@ defineOgImage('Home.takumi', { width: 1200, height: 630 })
                         :periods="game.periods"
                     />
                 </div>
-            </Motion>
+            </section>
         </div>
     </div>
 </template>
