@@ -57,7 +57,6 @@ export default defineNuxtConfig({
         'nuxt-schema-org',
         'nuxt-og-image',
         'nuxt-seo-utils',
-        'motion-v/nuxt',
     ],
 
     vitehub: {

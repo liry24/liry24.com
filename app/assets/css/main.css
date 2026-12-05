@@ -16,6 +16,25 @@
     --text-title--line-height: 1.1;
     --text-title--font-weight: 600;
     --text-title--letter-spacing: -0.05em;
+
+    --animate-enter-up: enter-up 350ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Declared outside @theme so the reduced-motion override below follows it in source order. */
+@keyframes enter-up {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+}
+
+/* Keep the fade but drop the movement for reduced motion, matching Nuxt UI's keyframes. */
+@media (prefers-reduced-motion: reduce) {
+    @keyframes enter-up {
+        from {
+            opacity: 0;
+        }
+    }
 }
 
 @utility text-heading {

@@ -181,6 +181,12 @@ const onSlideAfterLeave = (el: Element) => {
     delete slideStates[key]
 }
 
+// Define the element after hydration so its WebGL/WebGPU code stays out of the entry chunk.
+// `bindSlideElement` already waits for `customElements.whenDefined` to upgrade server-rendered slides.
+onMounted(() => {
+    void import('img-auto-parallax/define')
+})
+
 onBeforeUnmount(() => {
     for (const frameId of pendingFrames.values()) cancelAnimationFrame(frameId)
     pendingFrames.clear()
