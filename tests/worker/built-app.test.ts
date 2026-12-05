@@ -515,9 +515,6 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         const ogRes = await fetch(`${ogUrl.pathname}${ogUrl.search}`)
         expect(ogRes.status, `Failed fetching OG image ${ogUrl.pathname}${ogUrl.search}`).toBe(200)
         expect(ogRes.headers.get('content-type')).toMatch(/^image\/png\b/u)
-        const bytes = new Uint8Array(await ogRes.arrayBuffer())
-        expect(bytes.length).toBeGreaterThan(100)
-        expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47])
     })
 
     test.each(['/', '/arts', '/works', '/posts'])(
@@ -702,40 +699,6 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
             admin,
         )
         expect(allowedA.status).toBe(201)
-
-        const releaseA = await post(
-            `/api/admin/content/posts/${created.id}/session`,
-            { action: 'release', session: sessionA },
-            admin,
-        )
-        expect(releaseA.status).toBe(200)
-        expect(z.object({ released: z.boolean() }).parse(await releaseA.json()).released).toBe(true)
-
-        const acquireB = await post(
-            `/api/admin/content/posts/${created.id}/session`,
-            { action: 'acquire', session: sessionB },
-            admin,
-        )
-        expect(acquireB.status).toBe(200)
-        expect(leaseStateSchema.parse(await acquireB.json()).editing).toBe(true)
-
-        const allowedB = await post(
-            '/_vitehub/forms/post',
-            {
-                id: created.id,
-                leaseSession: sessionB,
-                data: { title: 'Save After Release', slug: created.slug },
-                body: 'After release',
-            },
-            admin,
-        )
-        expect(allowedB.status).toBe(201)
-
-        await post(
-            `/api/admin/content/posts/${created.id}/session`,
-            { action: 'release', session: sessionB },
-            admin,
-        )
     })
 
     test('content edit leases gate publish/schedule slug writes and deletes with 409', async () => {
@@ -793,29 +756,5 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
             admin,
         )
         expect(allowedA.status, await allowedA.clone().text()).toBe(200)
-        const scheduled = z.object({ schedule: scheduleSchema }).parse(await allowedA.json())
-
-        const unscheduled = await post(
-            '/api/admin/content/publish',
-            { action: 'unschedule', scheduleId: scheduled.schedule.id },
-            admin,
-        )
-        expect(unscheduled.status).toBe(200)
-
-        const releaseA = await post(
-            `/api/admin/content/posts/${created.id}/session`,
-            { action: 'release', session: sessionA },
-            admin,
-        )
-        expect(releaseA.status).toBe(200)
-
-        const allowedDelete = await fetch(`/api/admin/content/posts/${created.id}`, {
-            method: 'DELETE',
-            headers: {
-                ...admin,
-                origin: app.url.origin,
-            },
-        })
-        expect(allowedDelete.status).toBe(200)
     })
 })

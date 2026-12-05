@@ -136,7 +136,7 @@ export default defineAgent({
             },
         },
         model: (): LanguageModel => {
-            if (isOfflineEditorialMode()) return createOfflineMockModel()
+            if (isSyntheticRuntime()) return createOfflineMockModel()
 
             const apiKey = readEditorialApiKey()
             if (!apiKey) {

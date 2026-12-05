@@ -11,7 +11,7 @@
         "@iconify-json/lucide": "^1.2.164",
         "@iconify-json/mingcute": "^1.2.10",
         "@iconify-json/simple-icons": "^1.2.105",
-        "@liry24/igdb": "^4.1.2",
+        "@liry24/igdb": "^4.3.0",
         "@liry24/ui": "workspace:*",
         "@lucasmarkes/hairline": "^0.5.1",
         "@nuxt/image": "^2.2.1",
@@ -31,6 +31,7 @@
         "@vite-hub/content": "0.8.0",
         "@vite-hub/database": "0.8.0",
         "@vite-hub/forms": "0.8.0",
+        "@vite-hub/kv": "0.8.0",
         "@vite-hub/schedule": "0.8.0",
         "@vite-hub/ui": "0.8.0",
         "@vite-hub/workspace": "0.8.0",
@@ -575,7 +576,7 @@
 
     "@libsql/win32-x64-msvc": ["@libsql/win32-x64-msvc@0.5.29", "", { "os": "win32", "cpu": "x64" }, "sha512-4/0CvEdhi6+KjMxMaVbFM2n2Z44escBRoEYpR+gZg64DdetzGnYm8mcNLcoySaDJZNaBd6wz5DNdgRmcI4hXcg=="],
 
-    "@liry24/igdb": ["@liry24/igdb@4.1.2", "", {}, "sha512-/G4h3RzRYk6u7vlRWxnlbbSx5TnielWF4s7yKjJDocd308emKV5t3fjVlWSw6yUJ7tdv5/KMnMRyfFZs6qaDdw=="],
+    "@liry24/igdb": ["@liry24/igdb@4.3.0", "", { "peerDependencies": { "@vite-hub/kv": ">=0.7.0", "vite-hub": ">=0.7.0" }, "optionalPeers": ["@vite-hub/kv", "vite-hub"] }, "sha512-c3z9bdQLZ47wnIdgnz30jMH1PUngGfYiAx3FeB4mYRuIBsQWQI6k2wOhEeMleBK+i8IHbwogANYLmJnLqnOgbw=="],
 
     "@liry24/ui": ["@liry24/ui@workspace:packages/ui"],
 
@@ -1320,6 +1321,8 @@
     "@vite-hub/forms": ["@vite-hub/forms@0.8.0", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@valibot/to-json-schema": "^1.8.0", "birpc": "^4.2.0", "nostics": "1.4.0", "valibot": "^1.5.0" }, "peerDependencies": { "@formisch/vue": "^1.2.0", "drizzle-orm": "1.0.0-rc.5 || 1.0.0-rc.6 || ^1.0.0", "vite": ">=8.0.0", "vue": "^3.5.0" }, "optionalPeers": ["@formisch/vue", "vite", "vue"] }, "sha512-9Qful0Ob068QeQKmvV2guZSmqTYROs0CYgD7sHdCDfpsyYwxrDnqa8u4SbY4+wBR4Cr1nB+8T/4H11/uh9RyUg=="],
 
     "@vite-hub/gateways": ["@vite-hub/gateways@0.8.0", "", { "dependencies": { "nostics": "1.4.0" }, "peerDependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/provider": "^4.0.0", "advocaat": "^0.0.6", "ai": "^6.0.0 || ^7.0.0-0" }, "optionalPeers": ["@ai-sdk/anthropic", "@ai-sdk/openai", "@ai-sdk/openai-compatible", "@ai-sdk/provider", "advocaat", "ai"] }, "sha512-/xBD15/vDLZSAO1O0TpffjovYituGdCXa7neHfSb45LzCBUiQK2Bd9pbrWaME3w5OlR/HYM/Ok7T3jllQ4H4gg=="],
+
+    "@vite-hub/kv": ["@vite-hub/kv@0.8.0", "", { "dependencies": { "@valibot/to-json-schema": "^1.8.0", "@vite-hub/runtime": "0.8.0", "birpc": "^4.2.0", "defu": "^6.1.7", "destr": "^2.0.5", "ioredis": "^6.1.0", "nostics": "1.4.0", "proper-lockfile": "4.1.2", "unstorage": "2.0.0-beta.0", "valibot": "^1.5.0" }, "peerDependencies": { "@upstash/redis": "^1.41.0", "@vite-hub/database": "0.8.0", "vite": ">=8.0.0" }, "optionalPeers": ["@upstash/redis", "@vite-hub/database", "vite"] }, "sha512-eD49RQsYOVSCaAkfOPCnJk//zrOdUvxtQyrhctMNwJLDmp3f/B64N7X173XisZpWk9IEFOStTw8G3i4XcvgUBA=="],
 
     "@vite-hub/markdown-template": ["@vite-hub/markdown-template@0.8.0", "", { "dependencies": { "character-entities-legacy": "3.0.0", "comark": "^0.9.2", "htmlparser2": "10.1.0", "nostics": "1.4.0" }, "peerDependencies": { "vite": ">=8.0.0" }, "optionalPeers": ["vite"] }, "sha512-vSP4xUglCdaab7bOnxTkjI3iZQ9n71hjpmdB6NWvSkkSuFaZknsH2RpRorbIVjD8MPpov/MTH2mr0j9a5GvFbg=="],
 
@@ -3360,6 +3363,8 @@
     "@vite-hub/cli/@babel/parser": ["@babel/parser@8.1.5", "", { "dependencies": { "@babel/types": "^8.1.5" }, "bin": { "parser": "bin/babel-parser.js" } }, "sha512-pP3FUZPDnwLHcOIRwVV18efLXxgU/b8NeRTqV/MEzKVNS4L+YmYZCFZfhTK+bG5L0WXRzbPabt12PnmVo18GgQ=="],
 
     "@vite-hub/comments/h3": ["h3@2.0.8", "", { "dependencies": { "rou3": "^1.0.0", "srvx": "^1.0.6" }, "peerDependencies": { "crossws": "^0.4.12", "ocache": ">=0.3.0" }, "optionalPeers": ["crossws", "ocache"], "bin": { "h3": "./bin/h3.mjs" } }, "sha512-ENuKlF9kC6E6PrvY1PUyE0qkrnnPTIt2/v48uyEEfTVfgoiqBCE0uwwf++2XrWwT1gxjQBDLQ8PAsmZVniKvTw=="],
+
+    "@vite-hub/kv/unstorage": ["unstorage@2.0.0-beta.0", "", {}, "sha512-VeTY+zQ3ozrNtIFBRQRuSwanHdpuRH+4t/ZzchZIVQO8/oKq2xl7fJ9c+z76tWJDW/BEXSEuzpHOxqoAl6B64A=="],
 
     "@vite-hub/rate-limit/h3": ["h3@2.0.8", "", { "dependencies": { "rou3": "^1.0.0", "srvx": "^1.0.6" }, "peerDependencies": { "crossws": "^0.4.12", "ocache": ">=0.3.0" }, "optionalPeers": ["crossws", "ocache"], "bin": { "h3": "./bin/h3.mjs" } }, "sha512-ENuKlF9kC6E6PrvY1PUyE0qkrnnPTIt2/v48uyEEfTVfgoiqBCE0uwwf++2XrWwT1gxjQBDLQ8PAsmZVniKvTw=="],
 

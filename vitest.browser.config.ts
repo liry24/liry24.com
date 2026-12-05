@@ -26,6 +26,7 @@ export default defineConfig({
                                 modules: [
                                     '@nuxt/ui',
                                     '@liry24/ui/nuxt',
+                                    '@comark/vue',
                                     () => {
                                         addComponent({
                                             name: 'AdminEntryText',
