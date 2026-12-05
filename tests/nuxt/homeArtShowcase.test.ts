@@ -35,14 +35,16 @@ test('generates same-origin responsive srcset and sizes with scale-down height c
     expect(resolved.src).toBe(
         'https://liry24.com/cdn-cgi/image/w=1080,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png',
     )
-    expect(resolved.sizes).toBe('(max-width: 1023px) 100vw, min(46vw, 1031px)')
+    expect(resolved.sizes).toBe(
+        '(max-width: 639px) min(223vw, 854px), (max-width: 1023px) max(100vw, min(112vw, 797px)), max(min(46vw, 1031px), 178vh)',
+    )
     expect(resolved.srcset).toBe(
         [
             'https://liry24.com/cdn-cgi/image/w=480,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 480w',
             'https://liry24.com/cdn-cgi/image/w=768,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 768w',
             'https://liry24.com/cdn-cgi/image/w=1080,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 1080w',
             'https://liry24.com/cdn-cgi/image/w=1440,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 1440w',
-            'https://liry24.com/cdn-cgi/image/w=1920,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 1920w',
+            'https://liry24.com/cdn-cgi/image/w=2048,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png 2048w',
         ].join(', '),
     )
 })
@@ -87,9 +89,9 @@ test('falls back to sameOriginMediaUrl when resolved URLs are cross-origin, and 
     expect(relativeResolved.src).toBe(
         '/cdn-cgi/image/w=1080,h=2048,fit=scale-down,f=webp,q=80/https://images.liry24.com/artwork/sample.png',
     )
-    expect(relativeResolved.sizes).toBe('(max-width: 1023px) 100vw, min(46vw, 1031px)')
+    expect(relativeResolved.sizes).toBe(HOME_ART_SHOWCASE_SIZES)
     expect(relativeResolved.srcset).toContain('480w')
-    expect(relativeResolved.srcset).toContain('1920w')
+    expect(relativeResolved.srcset).toContain('2048w')
 })
 
 test('canAutoRotateShowcase pauses while loading or when interrupted and resumes after error fallback', () => {
@@ -98,7 +100,6 @@ test('canAutoRotateShowcase pauses while loading or when interrupted and resumes
         slideLoadState: 'loaded' as ShowcaseSlideLoadState,
         hovered: false,
         focused: false,
-        manuallyPaused: false,
         documentHidden: false,
         reducedMotion: false,
     }
@@ -109,7 +110,6 @@ test('canAutoRotateShowcase pauses while loading or when interrupted and resumes
     expect(canAutoRotateShowcase({ ...base, slideCount: 1 })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, hovered: true })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, focused: true })).toBe(false)
-    expect(canAutoRotateShowcase({ ...base, manuallyPaused: true })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, documentHidden: true })).toBe(false)
     expect(canAutoRotateShowcase({ ...base, reducedMotion: true })).toBe(false)
 })

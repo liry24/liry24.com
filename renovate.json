@@ -129,8 +129,8 @@
         },
         {
             "description": "Preserve the existing prerelease series",
-            "matchDepNames": ["vue"],
-            "matchCurrentValue": "3.6.0-rc.10",
+            "matchDepNames": ["vue", "@vue/compiler-dom", "@vue/compiler-sfc", "@vue/shared"],
+            "matchCurrentValue": "/^3\\.6\\.0-rc\\./",
             "allowedVersions": "/^3\\.6\\.\\d+-rc(?:[.\\d-]|$)/",
             "dependencyDashboardApproval": true
         },
@@ -153,13 +153,6 @@
             "matchDepNames": ["drizzle-kit"],
             "matchCurrentValue": "1.0.0-rc.4",
             "allowedVersions": "/^1\\.0\\.\\d+-rc(?:[.\\d-]|$)/",
-            "dependencyDashboardApproval": true
-        },
-        {
-            "description": "Preserve the existing prerelease series",
-            "matchDepNames": ["@vue/compiler-sfc"],
-            "matchCurrentValue": "3.6.0-rc.10",
-            "allowedVersions": "/^3\\.6\\.\\d+-rc(?:[.\\d-]|$)/",
             "dependencyDashboardApproval": true
         },
         {

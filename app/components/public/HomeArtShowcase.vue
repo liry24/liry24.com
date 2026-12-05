@@ -81,7 +81,6 @@ const progressFillRef = useTemplateRef('progressFillRef')
 const activeIndex = ref(0)
 const hovered = ref(false)
 const { focused } = useFocusWithin(figureRef)
-const manuallyPaused = ref(false)
 
 const slideGeneration = ref(0)
 const slideStates = reactive<Record<string, ShowcaseSlideLoadState>>({})
@@ -182,6 +181,12 @@ const onSlideAfterLeave = (el: Element) => {
     delete slideStates[key]
 }
 
+// Define the element after hydration so its WebGL/WebGPU code stays out of the entry chunk.
+// `bindSlideElement` already waits for `customElements.whenDefined` to upgrade server-rendered slides.
+onMounted(() => {
+    void import('img-auto-parallax/define')
+})
+
 onBeforeUnmount(() => {
     for (const frameId of pendingFrames.values()) cancelAnimationFrame(frameId)
     pendingFrames.clear()
@@ -237,7 +242,6 @@ const shouldAutoRotate = computed(() =>
         slideLoadState: currentLoadState.value,
         hovered: hovered.value,
         focused: focused.value,
-        manuallyPaused: manuallyPaused.value,
         documentHidden: visibility.value === 'hidden',
         reducedMotion: reducedMotion.value === 'reduce',
     }),
@@ -428,25 +432,6 @@ watch(
                         </span>
                         <button
                             type="button"
-                            :aria-label="
-                                manuallyPaused
-                                    ? 'Resume artwork rotation'
-                                    : 'Pause artwork rotation'
-                            "
-                            :aria-pressed="manuallyPaused"
-                            class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
-                            @click="manuallyPaused = !manuallyPaused"
-                        >
-                            <Icon
-                                :name="
-                                    manuallyPaused ? 'mingcute:play-fill' : 'mingcute:pause-fill'
-                                "
-                                aria-hidden="true"
-                                class="size-4"
-                            />
-                        </button>
-                        <button
-                            type="button"
                             aria-label="Previous artwork"
                             class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
                             @click="prevSlide"
@@ -468,7 +453,7 @@ watch(
                     v-if="showProgressBar"
                     aria-hidden="true"
                     data-testid="showcase-progress"
-                    class="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-0.75 bg-white/20"
+                    class="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-0.75 bg-white/15"
                 >
                     <div
                         ref="progressFillRef"
@@ -477,7 +462,7 @@ watch(
                         :class="
                             cn(
                                 'h-full w-full origin-left transition-colors duration-200 motion-reduce:transition-none',
-                                shouldAutoRotate ? 'bg-white/90' : 'bg-white/45',
+                                shouldAutoRotate ? 'bg-white/55' : 'bg-white/30',
                             )
                         "
                         style="transform: scaleX(0)"

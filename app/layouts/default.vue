@@ -58,85 +58,80 @@ const exitPreview = async () => {
                 @click="exitPreview"
             />
         </div>
-        <MotionConfig
-            :transition="{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }"
-            reduced-motion="user"
+        <div
+            class="layout-width mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-5 pt-8 pb-14 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:gap-12 sm:px-8 sm:pt-10 lg:px-12 lg:pt-12"
         >
-            <div
-                class="layout-width mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-5 pt-8 pb-14 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:gap-12 sm:px-8 sm:pt-10 lg:px-12 lg:pt-12"
+            <header
+                class="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between lg:flex-col lg:items-start group-has-data-home-showcase/layout:lg:w-1/2"
             >
-                <header
-                    class="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between lg:flex-col lg:items-start group-has-data-home-showcase/layout:lg:w-1/2"
+                <NuxtLink
+                    to="/"
+                    class="inline-flex min-h-11 max-w-full items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 sm:min-h-14"
                 >
-                    <NuxtLink
-                        to="/"
-                        class="inline-flex min-h-11 max-w-full items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 sm:min-h-14"
-                    >
-                        <HyperText
-                            :text="title"
-                            :duration="450"
-                            as="h1"
-                            class="text-highlighted font-[Instrument_Serif] text-5xl leading-none tracking-[-0.02em] sm:text-6xl lg:text-7xl"
-                        />
-                    </NuxtLink>
+                    <HyperText
+                        :text="title"
+                        :duration="450"
+                        as="h1"
+                        class="text-highlighted font-[Instrument_Serif] text-5xl leading-none tracking-[-0.02em] sm:text-6xl lg:text-7xl"
+                    />
+                </NuxtLink>
 
-                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        <nav
-                            aria-label="Primary"
-                            class="text-muted flex flex-wrap items-center gap-1 font-mono text-sm font-medium sm:gap-1.5"
-                        >
-                            <NuxtLink
-                                v-for="tab in tabs"
-                                :key="tab.to"
-                                :to="tab.to"
-                                :aria-current="activeTab === tab ? 'page' : undefined"
-                                :class="
-                                    cn(
-                                        'hover:text-highlighted inline-flex min-h-8 items-center rounded-md px-2 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
-                                        activeTab === tab && 'text-highlighted',
-                                    )
-                                "
-                            >
-                                {{ tab.label }}
-                            </NuxtLink>
-                        </nav>
-
-                        <ColorModeButton />
-                    </div>
-                </header>
-
-                <main class="contents">
-                    <slot />
-                </main>
-            </div>
-
-            <footer
-                class="layout-width mx-auto w-full max-w-6xl px-5 pb-8 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:px-8 sm:pb-10 lg:px-12"
-            >
-                <div
-                    class="layout-width flex w-full flex-col gap-5 transition-[width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-has-data-home-showcase/layout:lg:w-1/2"
-                >
-                    <USeparator decorative />
-
-                    <div
-                        class="text-muted flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm"
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <nav
+                        aria-label="Primary"
+                        class="text-muted flex flex-wrap items-center gap-1 font-mono text-sm font-medium sm:gap-1.5"
                     >
                         <NuxtLink
-                            v-if="showIgdbAttribution"
-                            to="https://www.igdb.com"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="hover:text-default inline-flex min-h-6 items-center text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+                            v-for="tab in tabs"
+                            :key="tab.to"
+                            :to="tab.to"
+                            :aria-current="activeTab === tab ? 'page' : undefined"
+                            :class="
+                                cn(
+                                    'hover:text-highlighted inline-flex min-h-8 items-center rounded-md px-2 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
+                                    activeTab === tab && 'text-highlighted',
+                                )
+                            "
                         >
-                            Game data by IGDB
+                            {{ tab.label }}
                         </NuxtLink>
-                        <p class="ms-auto leading-none text-nowrap tabular-nums">
-                            {{ new Date().getFullYear() }} © Liry24
-                        </p>
-                    </div>
+                    </nav>
+
+                    <ColorModeButton />
                 </div>
-            </footer>
-        </MotionConfig>
+            </header>
+
+            <main class="contents">
+                <slot />
+            </main>
+        </div>
+
+        <footer
+            class="layout-width mx-auto w-full max-w-6xl px-5 pb-8 transition-[max-width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] group-has-data-home-showcase/layout:max-w-560 motion-reduce:transition-none sm:px-8 sm:pb-10 lg:px-12"
+        >
+            <div
+                class="layout-width flex w-full flex-col gap-5 transition-[width] duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-has-data-home-showcase/layout:lg:w-1/2"
+            >
+                <USeparator decorative />
+
+                <div
+                    class="text-muted flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm"
+                >
+                    <NuxtLink
+                        v-if="showIgdbAttribution"
+                        to="https://www.igdb.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="hover:text-default inline-flex min-h-6 items-center text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+                    >
+                        Game data by IGDB
+                    </NuxtLink>
+                    <p class="ms-auto leading-none text-nowrap tabular-nums">
+                        {{ new Date().getFullYear() }} © Liry24
+                    </p>
+                </div>
+            </div>
+        </footer>
     </div>
 </template>
 

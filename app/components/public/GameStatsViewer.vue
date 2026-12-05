@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { igdbImageUrl } from '@liry24/igdb/images'
+
 const open = defineModel<boolean>('open', { default: false })
 
 const { game, periods } = defineProps<{
@@ -18,7 +20,12 @@ watch(
     },
 )
 
-const coverSrc = computed(() => (coverFailed.value ? undefined : igdbCoverUrl(game.cover)))
+// IGDB covers are upgraded to the retina size; custom cover URLs are used as they are.
+const coverSrc = computed(() =>
+    coverFailed.value
+        ? undefined
+        : (igdbImageUrl(game.cover, 'cover_big_2x') ?? game.cover ?? undefined),
+)
 const iconSrc = computed(() => mediaUrl(game.icon))
 const sharePath = computed(() => `/?game=${encodeURIComponent(game.slug)}`)
 
