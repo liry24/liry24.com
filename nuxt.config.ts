@@ -82,12 +82,11 @@ export default defineNuxtConfig({
             previewDatabaseId: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
             readReplication: true,
         },
-        cache: {
-            driver: 'cloudflare',
-            binding: 'CACHE',
-            namespaceId: cacheNamespaceId,
-        },
-        // Shares the CACHE namespace; @liry24/igdb keeps Twitch tokens here across isolates.
+        // Nitro's cache lives in the default KV store under the `nitro-cache:` prefix, so cache
+        // listing and clearing never reach the other keys of the CACHE namespace.
+        cache: { driver: 'kv' },
+        // The CACHE namespace. @liry24/igdb keeps Twitch tokens here (outside `nitro-cache:`)
+        // across isolates.
         kv: {
             driver: 'cloudflare',
             binding: 'CACHE',
