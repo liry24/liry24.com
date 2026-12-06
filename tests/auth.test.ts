@@ -3,6 +3,7 @@ import { betterAuth } from 'better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { admin } from 'better-auth/plugins'
 import { drizzle } from 'drizzle-orm/node-sqlite'
+import { getTableConfig } from 'drizzle-orm/sqlite-core'
 import { expect, test, vi } from 'vitest'
 import { z } from 'zod'
 
@@ -175,3 +176,29 @@ test('auth resolves session and user via Drizzle v1 relations-v2 joins', async (
         local.close()
     }
 }, 60_000)
+
+test('an OIDC identity maps to one account row in the migrations and the auth schema', () => {
+    const local = openTestDatabase()
+    try {
+        const indexes = z
+            .array(z.object({ name: z.string(), unique: z.number() }))
+            .parse(local.sqlite.prepare("PRAGMA index_list('account')").all())
+        expect(indexes).toContainEqual({ name: 'account_oidc_identity', unique: 1 })
+        const columns = z
+            .array(z.object({ name: z.string() }))
+            .parse(local.sqlite.prepare("PRAGMA index_info('account_oidc_identity')").all())
+        expect(columns.map(({ name }) => name)).toEqual(['provider_id', 'account_id'])
+    } finally {
+        local.close()
+    }
+
+    // ViteHub reads the index from the latest migration snapshot, so `vitehub database generate`
+    // keeps it instead of dropping it.
+    const index = getTableConfig(schema.account).indexes.find(
+        ({ config }) => config.name === 'account_oidc_identity',
+    )
+    expect(index?.config.unique).toBe(true)
+    expect(
+        index?.config.columns.map((column) => ('name' in column ? column.name : undefined)),
+    ).toEqual(['provider_id', 'account_id'])
+})
