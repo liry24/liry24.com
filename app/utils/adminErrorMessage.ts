@@ -11,3 +11,10 @@ export function adminErrorMessage(cause: unknown, fallback: string) {
     }
     return cause instanceof Error ? cause.message : fallback
 }
+
+/** The HTTP status of a failed `$fetch`, or `undefined` when no answer arrived. */
+export function adminErrorStatus(cause: unknown) {
+    const status =
+        cause && typeof cause === 'object' && 'status' in cause ? cause.status : undefined
+    return typeof status === 'number' ? status : undefined
+}

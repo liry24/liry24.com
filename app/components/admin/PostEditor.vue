@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { ContentDocumentStatus, ContentSchedule } from 'vite-hub/content'
-import { fieldErrors, submitForm } from 'vite-hub/forms/client'
+import { fieldErrors } from 'vite-hub/forms/client'
 
 const { id } = defineProps<{ id?: string }>()
 
@@ -39,6 +39,11 @@ const lease = useAdminContentLease({ collection: 'posts', id: docId })
 let hydratingDocument = false
 const formError = ref('')
 const errors = ref<Record<string, string>>({})
+// A new post may exist although its save answer was lost: hold further saves until the editor
+// checks the posts list, so a retry does not create the post twice.
+const unconfirmedNewPost = ref(false)
+// A publish or schedule met a newer draft. The editor keeps its input and links the latest draft.
+const draftConflict = ref(false)
 const showPreview = ref(false)
 const previewMounted = ref(false)
 const previewError = ref('')
@@ -198,9 +203,10 @@ const uploadCover = async (files: Array<File>) => {
     }
 }
 
-const saveDraft = async () => {
+const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> => {
     formError.value = ''
     errors.value = {}
+    draftConflict.value = false
     const manualValue = manualSlug.value ? slug.value?.trim() : undefined
     if (manualSlug.value && !manualValue) {
         formError.value = 'Check the highlighted fields.'
@@ -243,24 +249,41 @@ const saveDraft = async () => {
     if (manualValue !== undefined) postData.slug = manualValue
     if (Object.keys(seoPayload).length > 0) postData.seo = seoPayload
 
-    const [submitError, result] = await submitForm('post', {
+    const saved = await submitPostDraft({
         id: docId.value || undefined,
         leaseSession: lease.sessionId || undefined,
         data: postData,
         body: serializeMentions(body.value, true),
         mentionedGames: mentionedGames.length ? mentionedGames : undefined,
     })
-    if (submitError) {
-        formError.value = submitError.message
-        errors.value = fieldErrors(submitError)
+    if (saved.kind === 'rejected') {
+        formError.value = saved.error.message
+        errors.value = fieldErrors(saved.error)
         return
     }
-    const savedId = result?.id || docId.value
-    if (!savedId) throw new Error('The saved draft could not be identified.')
+    if (saved.id && docId.value && saved.id !== docId.value) {
+        formError.value = 'The server answered for a different post. Reload this page.'
+        return
+    }
+    if (saved.kind === 'unconfirmed') {
+        if (!saved.id && !docId.value) {
+            unconfirmedNewPost.value = true
+            return
+        }
+        // The post exists under this id, so saving again updates it instead of adding another.
+        if (saved.id) docId.value = saved.id
+        formError.value =
+            'Could not confirm which version of the post was saved. Your input is kept; save it again.'
+        return
+    }
 
-    docId.value = savedId
-    const digest = result && 'digest' in result ? result.digest : undefined
-    return { id: savedId, digest: typeof digest === 'string' ? digest : undefined }
+    docId.value = saved.id
+    return { id: saved.id, digest: saved.digest }
+}
+
+const saveAsAnotherPost = () => {
+    unconfirmedNewPost.value = false
+    void runPostAction('draft')
 }
 
 const actionLabels = {
@@ -273,23 +296,27 @@ const runPostAction = async (
     ...args: [action: 'draft' | 'publish'] | [action: 'schedule', at: string]
 ) => {
     const [action, at] = args
-    if (busy.value) return
+    if (busy.value || unconfirmedNewPost.value) return
 
     pendingAction.value = action
     try {
         const saved = await saveDraft()
         if (!saved) {
             if (action === 'schedule') {
-                scheduleError.value =
-                    'Check the highlighted fields in the editor before scheduling.'
+                scheduleError.value = unconfirmedNewPost.value
+                    ? 'Check the posts list before scheduling.'
+                    : 'Check the highlighted fields in the editor before scheduling.'
             }
             return
         }
 
         if (action !== 'draft') {
+            // Publish the version that this save wrote. The server answers 409 when the draft
+            // changed after it.
             const target = {
                 collection: 'posts' as const,
-                ...saved,
+                id: saved.id,
+                digest: saved.digest,
                 leaseSession: lease.sessionId || undefined,
             }
             await $fetch('/api/admin/content/publish', {
@@ -305,6 +332,7 @@ const runPostAction = async (
         const message = adminErrorMessage(error, actionLabels[action].failure)
         if (action === 'schedule') scheduleError.value = message
         else formError.value = message
+        draftConflict.value = adminErrorStatus(error) === 409
     } finally {
         pendingAction.value = null
     }
@@ -403,14 +431,14 @@ const openLivePreview = async () => {
                                 label="Publish"
                                 color="neutral"
                                 :loading="pendingAction === 'publish'"
-                                :disabled="busy"
+                                :disabled="busy || unconfirmedNewPost"
                                 @click="runPostAction('publish')"
                             />
                             <UDropdownMenu
                                 :items="publishActions"
                                 :content="{ align: 'end' }"
                                 :modal="false"
-                                :disabled="busy"
+                                :disabled="busy || unconfirmedNewPost"
                             >
                                 <UButton
                                     ref="publishMenu"
@@ -419,7 +447,7 @@ const openLivePreview = async () => {
                                     color="neutral"
                                     variant="outline"
                                     :loading="pendingAction === 'draft'"
-                                    :disabled="busy"
+                                    :disabled="busy || unconfirmedNewPost"
                                 />
                             </UDropdownMenu>
                         </UFieldGroup>
@@ -446,7 +474,55 @@ const openLivePreview = async () => {
                     @click="lease.takeover()"
                 />
             </UiAlert>
+            <UiAlert
+                v-if="unconfirmedNewPost"
+                tone="warning"
+                class="flex flex-wrap items-center justify-between gap-2"
+            >
+                <span>
+                    Could not confirm whether the new post was saved. Your input is kept here. Check
+                    the posts list before saving again, so the post is not created twice.
+                </span>
+                <span class="flex flex-wrap gap-2">
+                    <UButton
+                        label="Open posts list"
+                        to="/admin/posts"
+                        target="_blank"
+                        icon="lucide:external-link"
+                        size="xs"
+                        variant="outline"
+                        color="neutral"
+                    />
+                    <UButton
+                        label="Save as another post"
+                        size="xs"
+                        variant="outline"
+                        color="neutral"
+                        :disabled="busy"
+                        @click="saveAsAnotherPost"
+                    />
+                </span>
+            </UiAlert>
             <UiAlert v-if="formError">{{ formError }}</UiAlert>
+            <UiAlert
+                v-if="draftConflict && docId"
+                tone="warning"
+                class="flex flex-wrap items-center justify-between gap-2"
+            >
+                <span>
+                    Your input is kept here. Open the latest draft in a new tab to compare it before
+                    you save or publish again.
+                </span>
+                <UButton
+                    label="Open latest draft"
+                    :to="`/admin/posts/${encodeURIComponent(docId)}`"
+                    target="_blank"
+                    icon="lucide:external-link"
+                    size="xs"
+                    variant="outline"
+                    color="neutral"
+                />
+            </UiAlert>
 
             <div class="grid gap-4">
                 <UiField label="Title" :error="errors['data.title']" required>
