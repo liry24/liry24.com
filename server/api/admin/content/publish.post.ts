@@ -58,7 +58,8 @@ async function validatePostGameReferences(id: string, digest: string) {
     if (post?.digest !== digest) {
         throw createError({
             status: 409,
-            statusText: 'The post draft changed. Save it again before publishing.',
+            statusText:
+                'The post draft changed after this version was saved. Review the latest draft before publishing.',
         })
     }
 

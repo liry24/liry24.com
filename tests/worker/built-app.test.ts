@@ -407,6 +407,32 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         expect((await savePostDraft({ title: 'Keep this slug' })).slug).toBe('keep-this-slug-2')
     })
 
+    test('publish and schedule refuse a saved version after a newer save of the post', async () => {
+        const saved = await savePostDraft({ title: 'Saved version A' })
+        const newer = await savePostDraft({ title: 'Saved version B' }, saved.id)
+        expect(newer.digest).not.toBe(saved.digest)
+        const stale = { collection: 'posts', id: saved.id, digest: saved.digest }
+        const at = new Date(Date.now() + 86_400_000).toISOString()
+        for (const body of [
+            { ...stale, action: 'publish' },
+            { ...stale, action: 'schedule', at },
+        ]) {
+            const response = await post('/api/admin/content/publish', body, admin)
+            expect(response.status, await response.clone().text()).toBe(409)
+        }
+        expect((await fetch(`/api/posts/${saved.slug}`)).status).toBe(404)
+        const draft = await fetch(`/api/admin/content/posts/${saved.id}`, { headers: admin })
+        expect(await draft.json()).toMatchObject({
+            data: { title: 'Saved version B' },
+            schedules: [],
+        })
+
+        await publishPostDraft(newer)
+        expect(await (await fetch(`/api/posts/${saved.slug}`)).json()).toMatchObject({
+            data: { title: 'Saved version B' },
+        })
+    })
+
     test('serves parsed documents, preserves ETag/Cache-Control on 304, and invalidates on publish', async () => {
         const draftResponse = await post(
             '/_vitehub/forms/post',
