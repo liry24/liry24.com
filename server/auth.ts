@@ -167,10 +167,9 @@ export default defineAuth(({ env, request, requestOrigin }) => {
             database: {
                 joins: true,
             },
-            ipAddress: {
-                ipAddressHeaders: ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip'],
-                disableIpTracking: false,
-            },
+            // No `ipAddress` override: ViteHub gives Better Auth only the address that the host
+            // reports (`cf-connecting-ip` on Cloudflare, the peer address on Node), never a
+            // client-sent forwarding header.
             useSecureCookies: isHttps,
             disableCSRFCheck: false,
             defaultCookieAttributes: {
