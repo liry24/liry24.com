@@ -25,6 +25,12 @@ test.each([
         expect(config.runtimeConfig).toMatchObject({
             public: { siteUrl, imagesDomain, preview },
         })
+        // The generated Wrangler bindings look the same either way, so check that Nitro's cache
+        // stays a prefix of the default KV store instead of the whole CACHE namespace.
+        expect(config.vitehub).toMatchObject({
+            cache: { driver: 'kv' },
+            kv: { driver: 'cloudflare', binding: 'CACHE' },
+        })
         expect(config.nitro?.cloudflare?.wrangler).toMatchObject({
             vars: {
                 VITEHUB_PUBLIC_URL: siteUrl,

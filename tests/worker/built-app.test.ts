@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
+import type { KVNamespace } from '@cloudflare/workers-types'
 import { parseJsonEventStream, uiMessageChunkSchema } from 'ai'
 import type { JSONValue } from 'ai'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -541,6 +542,19 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         const ogRes = await fetch(`${ogUrl.pathname}${ogUrl.search}`)
         expect(ogRes.status, `Failed fetching OG image ${ogUrl.pathname}${ogUrl.search}`).toBe(200)
         expect(ogRes.headers.get('content-type')).toMatch(/^image\/png\b/u)
+    })
+
+    test('Nitro caches pages under the nitro-cache: prefix of the CACHE namespace', async () => {
+        expect((await fetch('/works')).status).toBe(200)
+        const { CACHE } = await app.server.getWorker<{ CACHE: KVNamespace }>().getEnv()
+        const keys = async () => (await CACHE.list()).keys.map(({ name }) => name)
+        await expect
+            .poll(keys)
+            .toEqual(expect.arrayContaining([expect.stringMatching(/^nitro-cache:nitro/u)]))
+        expect(
+            (await keys()).filter((name) => /^nitro(?!-cache:)/u.test(name)),
+            'Nitro cache entries outside the nitro-cache: prefix',
+        ).toEqual([])
     })
 
     test.each(['/', '/arts', '/works', '/posts'])(
