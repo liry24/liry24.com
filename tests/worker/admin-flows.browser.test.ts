@@ -1,6 +1,7 @@
 import { chromium } from 'playwright'
-import type { Browser, Locator, Page } from 'playwright'
+import type { Browser, Locator, Page, Request, Response } from 'playwright'
 import { expect, test } from 'vitest'
+import { z } from 'zod'
 
 import { waitForNuxtReady } from '../helpers/accessibility'
 import { builtWorker } from '../helpers/builtWorker'
@@ -12,6 +13,22 @@ import {
 } from '../helpers/workerSeed'
 
 const reorderHandle = (entry: Locator) => entry.locator('button[aria-pressed]')
+
+const isPostFormSave = (response: Response) =>
+    new URL(response.url()).pathname === '/_vitehub/forms/post' &&
+    response.request().method() === 'POST'
+
+const isPublishRequest = (response: Response) =>
+    new URL(response.url()).pathname === '/api/admin/content/publish'
+
+const savedPostSchema = z.object({ id: z.string().min(1), digest: z.string().min(1) })
+
+/** The post id and digest that a successful post form save answered. */
+async function savedVersion(response: Response) {
+    expect(response.status()).toBe(201)
+    const { id, digest } = savedPostSchema.parse(await response.json())
+    return { id, digest }
+}
 
 async function exerciseIconPicker(page: Page) {
     const add = page.getByRole('button', { name: 'Add', exact: true })
@@ -277,14 +294,15 @@ async function exercisePostEditor(page: Page) {
     await publishOptions.click()
     await page.getByRole('menuitem', { name: 'Scheduled publish' }).click()
     const scheduling = page.getByRole('dialog', { name: 'Scheduled publish' })
-    const [scheduled] = await Promise.all([
-        page.waitForResponse(
-            (response) => new URL(response.url()).pathname === '/api/admin/content/publish',
-        ),
+    const [savedForSchedule, scheduled] = await Promise.all([
+        page.waitForResponse(isPostFormSave),
+        page.waitForResponse(isPublishRequest),
         scheduling.getByRole('button', { name: 'Schedule', exact: true }).click(),
     ])
     expect(scheduled.status(), await scheduled.text()).toBe(200)
-    expect(scheduled.request().postDataJSON()).toMatchObject({ action: 'schedule' })
+    expect(scheduled.request().postDataJSON()).toEqual(
+        expect.objectContaining({ action: 'schedule', ...(await savedVersion(savedForSchedule)) }),
+    )
     await page.waitForURL('**/admin/posts/synthetic-new-article')
     await editor.getByText('Edit post: Synthetic new article').waitFor()
     await publishOptions.click()
@@ -294,6 +312,81 @@ async function exercisePostEditor(page: Page) {
     await page.keyboard.press('Escape')
     await scheduling.waitFor({ state: 'hidden' })
     await expectFocus(publishOptions)
+
+    // Without the digest of the saved version, the editor does not publish.
+    const publish = editor.getByRole('button', { name: 'Publish', exact: true })
+    const publishRequests: Array<string> = []
+    const countPublish = (request: Request) => {
+        if (new URL(request.url()).pathname === '/api/admin/content/publish')
+            publishRequests.push(request.url())
+    }
+    page.on('request', countPublish)
+    const postForm = '**/_vitehub/forms/post'
+    await page.route(postForm, async (route) => {
+        const response = await route.fetch()
+        const { id } = savedPostSchema.parse(await response.json())
+        await route.fulfill({ response, json: { id } })
+    })
+    try {
+        await publish.click()
+        await editor.getByText('Could not confirm which version of the post was saved.').waitFor()
+        expect(publishRequests).toEqual([])
+    } finally {
+        await page.unroute(postForm)
+        page.off('request', countPublish)
+    }
+
+    const [savedForPublish, published] = await Promise.all([
+        page.waitForResponse(isPostFormSave),
+        page.waitForResponse(isPublishRequest),
+        publish.click(),
+    ])
+    expect(published.status(), await published.text()).toBe(200)
+    expect(published.request().postDataJSON()).toEqual(
+        expect.objectContaining({ action: 'publish', ...(await savedVersion(savedForPublish)) }),
+    )
+    await editor.getByText('published', { exact: true }).waitFor()
+}
+
+async function exerciseLostPostSave(page: Page) {
+    const editor = page.getByRole('main')
+    const title = editor.getByRole('textbox', { name: 'Title', exact: true })
+    await title.fill('Lost answer article')
+    const postForm = '**/_vitehub/forms/post'
+    let saves = 0
+    // The Worker stores the new post, but its answer never reaches the editor.
+    await page.route(postForm, async (route) => {
+        saves++
+        await route.fetch()
+        await route.abort('connectionreset')
+    })
+    try {
+        await editor.getByRole('button', { name: 'Publish', exact: true }).click()
+        await editor.getByText('Could not confirm whether the new post was saved.').waitFor()
+        expect(
+            await editor.getByRole('button', { name: 'Publish', exact: true }).isDisabled(),
+        ).toBe(true)
+        expect(saves).toBe(1)
+    } finally {
+        await page.unroute(postForm)
+    }
+
+    const postsList = editor.getByRole('link', { name: 'Open posts list' })
+    expect(await postsList.getAttribute('target')).toBe('_blank')
+    const [list] = await Promise.all([page.context().waitForEvent('page'), postsList.click()])
+    await waitForNuxtReady(list)
+    await list.getByRole('link', { name: 'Lost answer article', exact: true }).click()
+    await list.waitForURL('**/admin/posts/lost-answer-article')
+    await list.getByText('Edit post: Lost answer article').waitFor()
+    await list.close()
+
+    // The kept title names the second post, which only this explicit action creates.
+    const [another] = await Promise.all([
+        page.waitForResponse(isPostFormSave),
+        editor.getByRole('button', { name: 'Save as another post' }).click(),
+    ])
+    expect(another.status()).toBe(201)
+    await page.waitForURL('**/admin/posts/lost-answer-article-2')
 }
 
 test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
@@ -334,6 +427,8 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
 
             await visit('/admin/posts/new')
             await exercisePostEditor(page)
+            await visit('/admin/posts/new')
+            await exerciseLostPostSave(page)
 
             await visit('/admin/skills')
             const skill = page.locator('[data-item-id="typescript"]')

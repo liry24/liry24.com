@@ -1,3 +1,5 @@
+import { handleAuth } from 'vite-hub/auth/server'
+import { getStandardContext } from 'vite-hub/runtime'
 import { z } from 'zod'
 
 const signInResult = z.object({ url: z.url({ protocol: /^https?$/u }) })
@@ -64,14 +66,22 @@ export default defineEventHandler(async (event) => {
     headers.set('origin', event.url.origin)
     headers.set('content-type', 'application/json')
     headers.set('accept', 'application/json')
-    const auth = useAuth(event.req)
-    const start = await auth.handler(
-        new Request(new URL('/api/auth/sign-in/social', event.url), {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ provider: 'pocket-id', callbackURL, errorCallbackURL }),
-        }),
-    )
+    // Run the internal POST with this event's host data, so Better Auth rate-limits it by the
+    // host-reported client address and reads this request's bindings.
+    const outer = getStandardContext(event.req)
+    const start = await handleAuth({
+        '~standard': {
+            vendor: outer.vendor,
+            req: new Request(new URL('/api/auth/sign-in/social', event.url), {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ provider: 'pocket-id', callbackURL, errorCallbackURL }),
+            }),
+            res: { headers: new Headers() },
+            runtime: outer.runtime,
+            waitUntil: outer.waitUntil,
+        },
+    })
     if (start.status === 429) return start
 
     const result = signInResult.safeParse(start.ok ? await start.json().catch(() => null) : null)

@@ -11,7 +11,7 @@
 - **Server env & secrets**: Declare server env keys in `env.ts` (never add test-only flags there) and unseal `{ secret: true }` values with `readSecretValue` (`server/utils/secret.ts`), since ViteHub wraps them in `SecretEnv`.
 - **Single-owner auth**: Keep authentication restricted to single-owner Pocket ID OIDC; do not enable passwordless, username, account-linking endpoints, or legacy providers.
 - **Editorial assistant**: Keep admin authorization enforced at both `webChat.route.admission.authenticate` (before payload validation) and `defineAgent.invoker`. Use direct `@ai-sdk/google` only; do not reintroduce ChatGPT or Cloudflare AI Gateway fallbacks.
-- **IGDB**: Use `@liry24/igdb/vitehub` natively (`.cache()`, `mode()`, `@liry24/igdb/images`, and `@liry24/igdb/testing` in tests). Without Twitch credentials, `server/utils/igdb.ts` passes `emulator: 'fallback'` only under `nuxt dev` and `isSyntheticRuntime()`, so deployments return `IGDB_CONFIG_MISSING`. Do not declare `IGDB_USE_EMULATOR` or add IGDB-specific emulator flags.
+- **IGDB**: Use `@liry24/igdb/vitehub` natively (`.cache()`, `useIgdbQuery()`, `useIgdbMode()`, `@liry24/igdb/images`, and `@liry24/igdb/testing` in tests). Without Twitch credentials, `server/utils/igdb.ts` passes `emulator: 'fallback'` only under `nuxt dev` and `isSyntheticRuntime()`, so deployments return `IGDB_CONFIG_MISSING`. Do not declare `IGDB_USE_EMULATOR` or add IGDB-specific emulator flags.
 - **Shared public R2 bucket**: `STORAGE` is a single public bucket shared by CMS media and content workspace storage, so unpublished draft/revision blobs are not isolated in a private bucket.
 
 ## Deployment & Cloudflare
@@ -32,4 +32,5 @@
 ## Dependencies & patches
 
 - Follow [update-bun-dependencies](skills/update-bun-dependencies/SKILL.md) when updating packages or migrating usage.
-- `patchedDependencies` exist for upstream gaps: `@vite-hub/auth` adds Drizzle v1 `relations-v2` support for `advanced.database.joins: true` and fixes Nuxt 4 `.vitehub/auth/schema.ts` generation under the project root (re-verify `tests/auth.test.ts` and `tests/worker/pocket-id.test.ts` on upgrades); `better-auth` and `better-call` bound rate-limit counters (re-verify `tests/auth.test.ts` on upgrades).
+- `patchedDependencies` exist for upstream gaps: `better-auth` and `better-call` bound rate-limit counters (re-verify `tests/auth.test.ts` on upgrades).
+- `@vite-hub/auth` declares `better-auth` and `@better-auth/drizzle-adapter` as `peerDependencies`; keep `@better-auth/drizzle-adapter` aligned with `better-auth` (with the `$better-auth` override) so the relations-v2 adapter that `advanced.database.joins: true` uses matches `better-auth` (re-verify `tests/auth.test.ts` and `tests/worker/pocket-id.test.ts` on upgrades).

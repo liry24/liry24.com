@@ -25,8 +25,25 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 POCKET_ID_ADMIN_SUB: '',
             },
         })
+        // Miniflare keeps a `cf-connecting-ip` that the test sends, so it stands in for the
+        // address that Cloudflare reports. The forwarding headers are client-controlled values
+        // that auth must ignore.
+        const hostAddress = '203.0.113.10'
+        const spoofedAddress = '198.51.100.10'
+        const hostHeaders = (address: string) => ({
+            'cf-connecting-ip': address,
+            'x-forwarded-for': spoofedAddress,
+            'x-real-ip': spoofedAddress,
+            'x-vitehub-client-address': spoofedAddress,
+        })
+        async function rateLimitKeys() {
+            const { results } = await app.env.DB.prepare('SELECT key FROM rate_limit').all<{
+                key: string
+            }>()
+            return results.map((row) => row.key)
+        }
         try {
-            async function signIn() {
+            async function signIn(address = hostAddress) {
                 const cookies = new Map<string, string>()
                 function remember(response: { headers: { getSetCookie(): Array<string> } }) {
                     for (const value of response.headers.getSetCookie()) {
@@ -39,6 +56,7 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 }
 
                 const start = await app.server.fetch('/admin/works?view=list', {
+                    headers: hostHeaders(address),
                     redirect: 'manual',
                 })
                 expect(start.status, await start.clone().text()).toBe(302)
@@ -56,13 +74,13 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 const callback = new URL(location)
                 expect(callback.pathname).toBe('/api/auth/callback/pocket-id')
                 const result = await app.server.fetch(callback.pathname + callback.search, {
-                    headers: { cookie: [...cookies.values()].join('; ') },
+                    headers: { ...hostHeaders(address), cookie: [...cookies.values()].join('; ') },
                     redirect: 'manual',
                 })
                 remember(result)
                 const cookie = [...cookies.values()].join('; ')
                 const sessionResponse = await app.server.fetch('/api/auth/get-session', {
-                    headers: { cookie },
+                    headers: { ...hostHeaders(address), cookie },
                 })
                 const session = sessionPayloadSchema.parse(await sessionResponse.json())
                 return { result, cookie, session }
@@ -84,7 +102,10 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 headers: { accept: 'text/html' },
             })
             expect(errorPage.status).toBe(403)
-            const retry = await app.server.fetch('/admin/works?view=list', { redirect: 'manual' })
+            const retry = await app.server.fetch('/admin/works?view=list', {
+                headers: hostHeaders(hostAddress),
+                redirect: 'manual',
+            })
             expect(new URL(retry.headers.get('location') ?? '/', app.url).origin).toBe(
                 provider.issuer,
             )
@@ -95,7 +116,8 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 email_verified: true,
                 name: 'Owner',
             })
-            const ownerSignIn = await signIn()
+            const ownerAddress = '203.0.113.20'
+            const ownerSignIn = await signIn(ownerAddress)
             const ownerDiagnostics = [
                 `callbackStatus=${ownerSignIn.result.status}`,
                 `callbackLocation=${ownerSignIn.result.headers.get('location') ?? 'none'}`,
@@ -109,6 +131,21 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
             expect(callback.pathname + callback.search).toBe('/admin/works?view=list')
             const ownerId = ownerSignIn.session?.user.id
             if (!ownerId) throw new Error('Missing owner id')
+
+            // The admin sign-in start and the session read count against the host-reported
+            // address, and the session that the OIDC callback creates records that address.
+            expect(await rateLimitKeys()).toEqual(
+                expect.arrayContaining([
+                    `${ownerAddress}|route:/sign-in/social`,
+                    `${ownerAddress}|route:/get-session`,
+                ]),
+            )
+            const ownerSessions = await app.env.DB.prepare(
+                'SELECT ip_address FROM session WHERE user_id = ?',
+            )
+                .bind(ownerId)
+                .all<{ ip_address: string | null }>()
+            expect(ownerSessions.results).toEqual([{ ip_address: ownerAddress }])
 
             expect((await signIn()).session?.user.id).toBe(ownerId)
 
@@ -167,18 +204,26 @@ test.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')(
                 })
                 expect(response.status).toBe(404)
             }
+            // The sign-ins above used up the social sign-in budget of `hostAddress`; a separate
+            // host address keeps these 404 checks apart from a 429.
             for (const name of ['github', 'vercel']) {
                 const response = await app.server.fetch('/api/auth/sign-in/social', {
                     method: 'POST',
                     headers: {
+                        ...hostHeaders('203.0.113.30'),
                         origin: app.url.origin,
                         'content-type': 'application/json',
-                        'x-forwarded-for': '198.51.100.10',
                     },
                     body: JSON.stringify({ provider: name }),
                 })
                 expect(response.status).toBe(404)
             }
+            expect(
+                (await rateLimitKeys()).filter(
+                    (key) =>
+                        key.startsWith(`${spoofedAddress}|`) || key.startsWith('no-trusted-ip|'),
+                ),
+            ).toEqual([])
             expect(
                 (
                     await app.server.fetch(

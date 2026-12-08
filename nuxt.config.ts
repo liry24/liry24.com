@@ -72,7 +72,7 @@ export default defineNuxtConfig({
             },
         },
         health: true,
-        rateLimit: true,
+        rateLimit: { driver: 'cloudflare-binding', namespace: 'liry24-com' },
         env: { prefix: false, server: serverEnv },
         database: {
             driver: 'cloudflare',
@@ -82,12 +82,11 @@ export default defineNuxtConfig({
             previewDatabaseId: '3c7c6179-12d0-4108-9eea-b3e20d394cef',
             readReplication: true,
         },
-        cache: {
-            driver: 'cloudflare',
-            binding: 'CACHE',
-            namespaceId: cacheNamespaceId,
-        },
-        // Shares the CACHE namespace; @liry24/igdb keeps Twitch tokens here across isolates.
+        // Nitro's cache lives in the default KV store under the `nitro-cache:` prefix, so cache
+        // listing and clearing never reach the other keys of the CACHE namespace.
+        cache: { driver: 'kv' },
+        // The CACHE namespace. @liry24/igdb keeps Twitch tokens here (outside `nitro-cache:`)
+        // across isolates.
         kv: {
             driver: 'cloudflare',
             binding: 'CACHE',
@@ -276,6 +275,35 @@ export default defineNuxtConfig({
                         {
                             binding: 'CACHE',
                             id: '91926a8efa064e34a0de59c3c3ea7607',
+                        },
+                    ],
+                    durable_objects: {
+                        bindings: [
+                            {
+                                name: 'CHAT_STATE',
+                                class_name: 'ViteHubAgentStateDO',
+                            },
+                            {
+                                name: 'VITEHUB_RATE_LIMIT',
+                                class_name: 'ViteHubRateLimit',
+                            },
+                        ],
+                    },
+                    ratelimits: [
+                        {
+                            name: 'RATE_LIMIT_61646D696E49676462536561726368',
+                            namespace_id: '2603179276',
+                            simple: { limit: 60, period: 60 },
+                        },
+                        {
+                            name: 'RATE_LIMIT_61646D696E4D6564696155706C6F6164',
+                            namespace_id: '3715064791',
+                            simple: { limit: 60, period: 60 },
+                        },
+                        {
+                            name: 'RATE_LIMIT_617661746172',
+                            namespace_id: '340028314',
+                            simple: { limit: 60, period: 60 },
                         },
                     ],
                 },

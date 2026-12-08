@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
+import type { KVNamespace } from '@cloudflare/workers-types'
 import { parseJsonEventStream, uiMessageChunkSchema } from 'ai'
 import type { JSONValue } from 'ai'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -407,6 +408,32 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         expect((await savePostDraft({ title: 'Keep this slug' })).slug).toBe('keep-this-slug-2')
     })
 
+    test('publish and schedule refuse a saved version after a newer save of the post', async () => {
+        const saved = await savePostDraft({ title: 'Saved version A' })
+        const newer = await savePostDraft({ title: 'Saved version B' }, saved.id)
+        expect(newer.digest).not.toBe(saved.digest)
+        const stale = { collection: 'posts', id: saved.id, digest: saved.digest }
+        const at = new Date(Date.now() + 86_400_000).toISOString()
+        for (const body of [
+            { ...stale, action: 'publish' },
+            { ...stale, action: 'schedule', at },
+        ]) {
+            const response = await post('/api/admin/content/publish', body, admin)
+            expect(response.status, await response.clone().text()).toBe(409)
+        }
+        expect((await fetch(`/api/posts/${saved.slug}`)).status).toBe(404)
+        const draft = await fetch(`/api/admin/content/posts/${saved.id}`, { headers: admin })
+        expect(await draft.json()).toMatchObject({
+            data: { title: 'Saved version B' },
+            schedules: [],
+        })
+
+        await publishPostDraft(newer)
+        expect(await (await fetch(`/api/posts/${saved.slug}`)).json()).toMatchObject({
+            data: { title: 'Saved version B' },
+        })
+    })
+
     test('serves parsed documents, preserves ETag/Cache-Control on 304, and invalidates on publish', async () => {
         const draftResponse = await post(
             '/_vitehub/forms/post',
@@ -515,6 +542,19 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         const ogRes = await fetch(`${ogUrl.pathname}${ogUrl.search}`)
         expect(ogRes.status, `Failed fetching OG image ${ogUrl.pathname}${ogUrl.search}`).toBe(200)
         expect(ogRes.headers.get('content-type')).toMatch(/^image\/png\b/u)
+    })
+
+    test('Nitro caches pages under the nitro-cache: prefix of the CACHE namespace', async () => {
+        expect((await fetch('/works')).status).toBe(200)
+        const { CACHE } = await app.server.getWorker<{ CACHE: KVNamespace }>().getEnv()
+        const keys = async () => (await CACHE.list()).keys.map(({ name }) => name)
+        await expect
+            .poll(keys)
+            .toEqual(expect.arrayContaining([expect.stringMatching(/^nitro-cache:nitro/u)]))
+        expect(
+            (await keys()).filter((name) => /^nitro(?!-cache:)/u.test(name)),
+            'Nitro cache entries outside the nitro-cache: prefix',
+        ).toEqual([])
     })
 
     test.each(['/', '/arts', '/works', '/posts'])(

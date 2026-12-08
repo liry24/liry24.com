@@ -1,6 +1,6 @@
 import { eq } from '@liry24/igdb'
 import { igdbImageUrl } from '@liry24/igdb/images'
-import { igdbErrors, useIgdb } from '@liry24/igdb/vitehub'
+import { igdbErrors, useIgdbMode, useIgdbQuery } from '@liry24/igdb/vitehub'
 import { log } from 'evlog'
 import { z } from 'zod'
 
@@ -28,12 +28,11 @@ export async function queryIgdbWithSource(
 ): Promise<{ games: Array<GameSearchResult>; source: GameSearchSource }> {
     // Without Twitch credentials, fixture data answers only under `nuxt dev` and synthetic tests.
     // Deployments return IGDB_CONFIG_MISSING instead.
-    const igdb = useIgdb({
-        timeoutMs: 5000,
+    const igdbOptions = {
+        timeout: 5000,
         emulator: import.meta.dev || isSyntheticRuntime() ? 'fallback' : undefined,
-    })
-    const games = igdb
-        .query('games')
+    } as const
+    const games = useIgdbQuery('games', igdbOptions)
         .fields('id', 'slug', 'name', 'cover.image_id')
         .cache({ maxAge: 3600, staleIfError: 86_400 })
     const [error, rows] =
@@ -57,7 +56,7 @@ export async function queryIgdbWithSource(
               })
     }
 
-    return { games: parsed.data, source: igdb.mode() === 'live' ? 'igdb' : 'emulator' }
+    return { games: parsed.data, source: useIgdbMode(igdbOptions) === 'live' ? 'igdb' : 'emulator' }
 }
 
 export async function queryIgdb(query: IgdbQuery): Promise<Array<GameSearchResult>> {

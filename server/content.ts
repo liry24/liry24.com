@@ -1,9 +1,8 @@
-import { cms } from 'vite-hub/cms'
 import { defineContent, image, optional, seo } from 'vite-hub/content'
 import { documents } from 'vite-hub/content/collections'
 
 export const content = defineContent({
-    extends: [cms, { database: 'default', blob: 'default' }],
+    store: { database: 'default', blob: 'default' },
     route: false,
     access: 'public',
     authorize: ({ user }) => isAdminUser(user),
