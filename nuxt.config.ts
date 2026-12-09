@@ -15,7 +15,8 @@ const isPreview = appEnv !== 'production'
 const previewSiteUrl = 'https://dev-liry24-com.liry.workers.dev'
 const baseURL =
     process.env.NUXT_PUBLIC_SITE_URL || (isPreview ? previewSiteUrl : 'https://liry24.com')
-const imagesDomain = isPreview ? baseURL : 'https://images.liry24.com'
+const imagesDomain =
+    process.env.NUXT_PUBLIC_IMAGES_DOMAIN || (isPreview ? baseURL : 'https://images.liry24.com')
 const igdbClientId = process.env.IGDB_CLIENT_ID || '907z6pjakj7oiu1oyqhnepvktcw10p'
 const cacheNamespaceId = '7eea3a5a0f2f468397b8e6c5ea2791e8'
 const title = 'Liry24'
@@ -30,8 +31,6 @@ export default defineNuxtConfig({
     future: { compatibilityVersion: 5 },
 
     devtools: { enabled: true, timeline: { enabled: false } },
-
-    a11y: { enabled: false },
 
     css: [
         '~/assets/css/main.css',
@@ -50,7 +49,6 @@ export default defineNuxtConfig({
         viteHub,
         '@nuxt/image',
         '@vueuse/nuxt',
-        '@nuxt/a11y',
         'nuxt-site-config',
         '@nuxtjs/sitemap',
         '@nuxtjs/robots',
@@ -140,7 +138,6 @@ export default defineNuxtConfig({
 
     experimental: {
         viewTransition: true,
-        sharedPrerenderData: true,
         crossOriginPrefetch: true,
         extractAsyncDataHandlers: true,
         typescriptPlugin: true,
@@ -178,14 +175,10 @@ export default defineNuxtConfig({
                 'comark-ui/vue/lazy',
                 '@yeger/vue-masonry-wall',
                 '@tanstack/charts',
-                '@tanstack/charts/vue',
-                '@tanstack/charts/scales/band',
                 '@tanstack/charts/scales/linear',
-                '@tanstack/charts/scales/ordinal',
                 '@tanstack/charts/scales/point',
                 '@tanstack/charts/crosshair',
                 '@tanstack/charts/mark/decorative',
-                '@tanstack/charts/polar',
                 '@lucasmarkes/hairline',
                 'cn',
             ],
@@ -197,7 +190,6 @@ export default defineNuxtConfig({
         public: {
             siteUrl: baseURL,
             imagesDomain,
-            preview: isPreview,
         },
     },
 
@@ -234,7 +226,7 @@ export default defineNuxtConfig({
                     },
                 },
                 vars: {
-                    APP_ENV: appEnv || 'production',
+                    APP_ENV: appEnv || (isPreview ? 'dev' : 'production'),
                     VITEHUB_PUBLIC_URL: baseURL,
                     LIRY24_POST_PUBLISH_AI: isPreview
                         ? 'false'
@@ -321,14 +313,6 @@ export default defineNuxtConfig({
         },
     },
 
-    typescript: {
-        tsConfig: {
-            compilerOptions: {
-                noUncheckedIndexedAccess: true,
-            },
-        },
-    },
-
     app: {
         viewTransition: false,
         pageTransition: { name: 'page', mode: 'out-in' },
@@ -344,28 +328,32 @@ export default defineNuxtConfig({
     liryUi: { css: false },
 
     fonts: {
-        defaults: { weights: [100, 200, 300, 400, 500, 600, 700, 800, 900] },
         families: [
             {
                 name: 'Inter',
-                weights: [100, 200, 300, 400, 500, 600, 700, 800],
+                weights: ['100 800'],
+                styles: ['normal'],
+                subsets: ['latin'],
                 provider: 'google',
                 preload: true,
                 global: true,
             },
             {
                 name: 'Geist',
-                weights: [100, 200, 400, 700, 800],
+                weights: ['100 800'],
+                styles: ['normal'],
+                subsets: ['latin'],
                 provider: 'google',
                 preload: false,
                 global: true,
             },
             {
                 name: 'Geist Mono',
-                weights: [300, 400, 500, 700],
+                weights: ['300 700'],
                 styles: ['normal'],
+                subsets: ['latin'],
                 provider: 'google',
-                preload: true,
+                preload: false,
                 global: true,
             },
             {
@@ -378,7 +366,8 @@ export default defineNuxtConfig({
             {
                 name: 'Instrument Serif',
                 weights: [400],
-                styles: ['normal', 'italic'],
+                styles: ['normal'],
+                subsets: ['latin'],
                 provider: 'google',
                 preload: true,
                 global: true,
@@ -408,8 +397,9 @@ export default defineNuxtConfig({
             scan: true,
             includeCustomCollections: true,
         },
+        customCollections: [liriaIconCollection],
         serverBundle: {
-            collections: [liriaIconCollection],
+            collections: [],
         },
     },
 
@@ -459,8 +449,7 @@ export default defineNuxtConfig({
                 }
             },
         },
-        modules: diagnostics ? ['@nuxt/hints'] : [],
-        a11y: { enabled: diagnostics },
+        modules: diagnostics ? ['@nuxt/hints', ['@nuxt/a11y', { enabled: true }]] : [],
         devtools: { timeline: { enabled: diagnostics } },
         vite: { warmupEntry: false },
         image: { provider: 'none' },

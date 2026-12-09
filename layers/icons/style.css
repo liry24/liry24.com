@@ -1,8 +1,10 @@
 @layer theme, base, components, utilities;
 
-@layer utilities {
-    .icon.ui-icon-ic:not([data-icon-ic='false']) {
-        width: 1em;
-        height: 1em;
+@layer base {
+    @supports not (width: 1ic) {
+        .icon.ui-icon-ic:not([data-icon-ic='false']) {
+            width: 1em;
+            height: 1em;
+        }
     }
 }
