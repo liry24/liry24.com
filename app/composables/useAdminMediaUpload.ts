@@ -25,14 +25,11 @@ export const useAdminMediaUpload = (folder: MaybeRefOrGetter<AdminMediaFolder>) 
             if (options?.successTitle) toast.add({ title: options.successTitle, color: 'success' })
             return media
         } catch (error) {
-            toast.add({
-                title: 'Upload failed',
-                description: adminErrorMessage(
-                    error,
-                    options?.fallbackError ?? 'Could not upload image.',
-                ),
-                color: 'error',
-            })
+            toastAdminError(
+                error,
+                options?.fallbackError ?? 'Could not upload image.',
+                'Upload failed',
+            )
             return undefined
         } finally {
             uploading.value = false

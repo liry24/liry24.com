@@ -26,7 +26,6 @@ const seoImage = ref<MediaReference | undefined>(undefined)
 const status = ref<ContentDocumentStatus | null>(null)
 const schedules = ref<Array<ContentSchedule>>([])
 const scheduleOpen = ref(false)
-const scheduleError = ref('')
 const publishMenu = useTemplateRef<{ $el?: HTMLElement }>('publishMenu')
 const focusPublishMenu = () => publishMenu.value?.$el ?? null
 const { data: tagSuggestions } = useLazyFetch('/api/admin/posts/tags', { server: false })
@@ -37,7 +36,6 @@ const previewing = ref(false)
 const { uploading, uploadSingle } = useAdminMediaUpload('posts')
 const lease = useAdminContentLease({ collection: 'posts', id: docId })
 let hydratingDocument = false
-const formError = ref('')
 const errors = ref<Record<string, string>>({})
 // A new post may exist although its save answer was lost: hold further saves until the editor
 // checks the posts list, so a retry does not create the post twice.
@@ -46,7 +44,6 @@ const unconfirmedNewPost = ref(false)
 const draftConflict = ref(false)
 const showPreview = ref(false)
 const previewMounted = ref(false)
-const previewError = ref('')
 const previewDocument = shallowRef<PostRenderedDocument | null>(null)
 const serializeMentions = (source: string, multiline: boolean) =>
     postEditorMentionParts(source, multiline)
@@ -57,7 +54,6 @@ let previewGeneration = 0
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 const refreshPreview = async () => {
     const generation = ++previewGeneration
-    previewError.value = ''
     try {
         const rendered = await $fetch<PostRenderedDocument>('/api/admin/posts/preview', {
             method: 'POST',
@@ -66,7 +62,7 @@ const refreshPreview = async () => {
         if (generation === previewGeneration) previewDocument.value = rendered
     } catch (error) {
         if (generation === previewGeneration)
-            previewError.value = adminErrorMessage(error, 'Could not render Markdown preview.')
+            toastAdminError(error, 'Could not render Markdown preview.')
     }
 }
 watch(showPreview, (visible) => {
@@ -204,12 +200,11 @@ const uploadCover = async (files: Array<File>) => {
 }
 
 const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> => {
-    formError.value = ''
     errors.value = {}
     draftConflict.value = false
     const manualValue = manualSlug.value ? slug.value?.trim() : undefined
     if (manualSlug.value && !manualValue) {
-        formError.value = 'Check the highlighted fields.'
+        toastAdminError('Check the highlighted fields.', 'Check the highlighted fields.')
         errors.value = { 'data.slug': 'Enter a slug.' }
         return
     }
@@ -257,12 +252,15 @@ const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> 
         mentionedGames: mentionedGames.length ? mentionedGames : undefined,
     })
     if (saved.kind === 'rejected') {
-        formError.value = saved.error.message
+        toastAdminError(saved.error.message, 'Could not save draft.')
         errors.value = fieldErrors(saved.error)
         return
     }
     if (saved.id && docId.value && saved.id !== docId.value) {
-        formError.value = 'The server answered for a different post. Reload this page.'
+        toastAdminError(
+            'The server answered for a different post. Reload this page.',
+            'Could not save draft.',
+        )
         return
     }
     if (saved.kind === 'unconfirmed') {
@@ -272,8 +270,10 @@ const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> 
         }
         // The post exists under this id, so saving again updates it instead of adding another.
         if (saved.id) docId.value = saved.id
-        formError.value =
-            'Could not confirm which version of the post was saved. Your input is kept; save it again.'
+        toastAdminError(
+            'Could not confirm which version of the post was saved. Your input is kept; save it again.',
+            'Could not save draft.',
+        )
         return
     }
 
@@ -303,9 +303,12 @@ const runPostAction = async (
         const saved = await saveDraft()
         if (!saved) {
             if (action === 'schedule') {
-                scheduleError.value = unconfirmedNewPost.value
-                    ? 'Check the posts list before scheduling.'
-                    : 'Check the highlighted fields in the editor before scheduling.'
+                toastAdminError(
+                    unconfirmedNewPost.value
+                        ? 'Check the posts list before scheduling.'
+                        : 'Check the highlighted fields in the editor before scheduling.',
+                    'Could not schedule post.',
+                )
             }
             return
         }
@@ -329,9 +332,7 @@ const runPostAction = async (
         if (!id) await router.replace(`/admin/posts/${encodeURIComponent(saved.id)}`)
         else await loadDocument()
     } catch (error) {
-        const message = adminErrorMessage(error, actionLabels[action].failure)
-        if (action === 'schedule') scheduleError.value = message
-        else formError.value = message
+        toastAdminError(error, actionLabels[action].failure)
         draftConflict.value = adminErrorStatus(error) === 409
     } finally {
         pendingAction.value = null
@@ -339,13 +340,11 @@ const runPostAction = async (
 }
 
 const openSchedule = () => {
-    scheduleError.value = ''
     scheduleOpen.value = true
 }
 
 const unschedule = async (scheduleId: string) => {
     if (busy.value) return
-    scheduleError.value = ''
     pendingAction.value = 'unschedule'
     try {
         await $fetch('/api/admin/content/publish', {
@@ -358,7 +357,7 @@ const unschedule = async (scheduleId: string) => {
         toast.add({ title: 'Cancelled schedule', color: 'neutral' })
         schedules.value = schedules.value.filter((entry) => entry.id !== scheduleId)
     } catch (error) {
-        scheduleError.value = adminErrorMessage(error, 'Could not cancel schedule.')
+        toastAdminError(error, 'Could not cancel schedule.')
     } finally {
         pendingAction.value = null
     }
@@ -377,10 +376,7 @@ const openLivePreview = async () => {
         const target = `/posts/${encodeURIComponent(slug.value?.trim() || docId.value)}`
         window.open(target, '_blank', 'noopener')
     } catch (error) {
-        toast.add({
-            title: adminErrorMessage(error, 'Could not start draft preview.'),
-            color: 'error',
-        })
+        toastAdminError(error, 'Could not start draft preview.')
     } finally {
         previewing.value = false
     }
@@ -503,7 +499,6 @@ const openLivePreview = async () => {
                     />
                 </span>
             </UiAlert>
-            <UiAlert v-if="formError">{{ formError }}</UiAlert>
             <UiAlert
                 v-if="draftConflict && docId"
                 tone="warning"
@@ -592,7 +587,6 @@ const openLivePreview = async () => {
                     class="prose dark:prose-invert min-h-80 max-w-none p-4"
                 >
                     <div class="grid gap-4">
-                        <UiAlert v-if="previewError">{{ previewError }}</UiAlert>
                         <UiAlert v-if="previewDocument?.meta.issues?.length">
                             <ul class="list-disc pl-4">
                                 <li v-for="issue in previewDocument.meta.issues" :key="issue">
@@ -670,7 +664,6 @@ const openLivePreview = async () => {
                 :schedules="schedules"
                 :busy="busy"
                 :saving="pendingAction === 'schedule'"
-                :error="scheduleError"
                 :final-focus="focusPublishMenu"
                 @schedule="runPostAction('schedule', $event)"
                 @unschedule="unschedule"

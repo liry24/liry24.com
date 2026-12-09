@@ -3,12 +3,7 @@ const data = defineModel<AdminEntryData>({ required: true })
 defineProps<{ errors: Record<string, string>; busy: boolean }>()
 defineEmits<{ busy: [busy: boolean] }>()
 
-const {
-    generating,
-    error: depthError,
-    generateAndUploadFromFile,
-    generateAndUploadFromMedia,
-} = useAdminArtDepth()
+const { generating, generateAndUploadFromFile, generateAndUploadFromMedia } = useAdminArtDepth()
 
 const uploadedFiles = new Map<string, File>()
 let depthToken = 0
@@ -126,9 +121,6 @@ defineExpose({ waitForDepth })
                     </span>
                     <span v-else-if="firstImage.depth" class="text-toned">
                         Parallax depth map ready
-                    </span>
-                    <span v-else-if="depthError" class="text-error">
-                        {{ depthError }}
                     </span>
                     <span v-else class="text-muted"> No parallax depth map yet </span>
                 </div>

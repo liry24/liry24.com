@@ -1,19 +1,17 @@
 export const useAdminArtDepth = () => {
     const { uploadImage } = useAdminMediaUpload('art-depths')
     const generating = ref(false)
-    const error = ref('')
 
     const generateAndUpload = async (
         source: File | string,
         baseName?: string,
     ): Promise<MediaReference | undefined> => {
         generating.value = true
-        error.value = ''
         try {
             const { file } = await generateArtDepthFile(source, { baseName })
             return await uploadImage(file)
         } catch (error_) {
-            error.value = adminErrorMessage(error_, 'Could not generate depth map.')
+            toastAdminError(error_, 'Could not generate depth map.')
             return undefined
         } finally {
             generating.value = false
@@ -30,7 +28,6 @@ export const useAdminArtDepth = () => {
 
     return {
         generating,
-        error,
         generateAndUploadFromFile,
         generateAndUploadFromMedia,
     }

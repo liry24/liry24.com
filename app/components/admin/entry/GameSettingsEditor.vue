@@ -16,9 +16,8 @@ const primaryUid = ref<string>()
 const saving = ref(false)
 const uploading = ref(false)
 const busy = computed(() => saving.value || uploading.value)
-const errorMessage = ref('')
 const errors = ref<Record<string, string>>({})
-const summary = useTemplateRef('summary')
+const fieldset = useTemplateRef<HTMLFieldSetElement>('fieldset')
 
 watch(open, (value) => {
     if (!value || !props.item) return
@@ -27,7 +26,6 @@ watch(open, (value) => {
     primaryUid.value = metricsDraft.value.find(
         (metric) => metric.key === props.item?.data.primaryMetric,
     )?.uid
-    errorMessage.value = ''
     errors.value = {}
 })
 
@@ -57,24 +55,19 @@ function removeMetric(uid: string) {
 }
 
 async function showErrors(message: string, fields: Record<string, string> = {}) {
-    errorMessage.value = message
     errors.value = fields
+    toastAdminError(message, 'Could not save game settings.')
     await nextTick()
-    const invalid = summary.value?.el
-        ?.closest('form')
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    const invalid = fieldset.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
     if (invalid) {
         const details = invalid.closest('details')
         if (details) details.open = true
         invalid.focus()
-        if (document.activeElement === invalid) return
     }
-    summary.value?.focus()
 }
 
 async function save() {
     if (!props.item || !game.value || busy.value) return
-    errorMessage.value = ''
     errors.value = {}
 
     const collected = collectAdminGameMetrics(metricsDraft.value, primaryUid.value)
@@ -121,11 +114,7 @@ async function save() {
         :final-focus="finalFocus"
         @submit="save"
     >
-        <UiAlert v-if="errorMessage" ref="summary" class="mb-4 w-full" tabindex="-1">
-            {{ errorMessage }}
-        </UiAlert>
-
-        <fieldset v-if="open && game" :disabled="busy" class="grid min-w-0 gap-5">
+        <fieldset v-if="open && game" ref="fieldset" :disabled="busy" class="grid min-w-0 gap-5">
             <div class="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-start">
                 <div>
                     <p class="text-sm font-medium">{{ game.name }}</p>

@@ -53,12 +53,9 @@ function ensureCatalogMeta(): Promise<boolean> {
             return true
         })
         .catch((error: unknown) => {
-            if (catalogMetaRequest.value === request) {
-                toast.add({
-                    title: adminErrorMessage(error, 'Could not load game catalog details.'),
-                    color: 'error',
-                })
-            }
+            if (catalogMetaRequest.value === request)
+                toastAdminError(error, 'Could not load game catalog details.')
+
             return false
         })
         .finally(() => {
@@ -147,7 +144,6 @@ const reorderingGroupId = ref<string | null>(null)
 const reorderPeriodsFrom = ref<Array<string>>([])
 const reorderPeriodsDraft = ref<Array<string>>([])
 const savingPeriodOrder = ref(false)
-const reorderError = ref('')
 
 const reorderingGames = computed(() => reorderGamesFrom.value !== null)
 const reorderingAny = computed(() => reorderingGames.value || reorderingGroupId.value !== null)
@@ -182,12 +178,10 @@ function beginReorderGames() {
     const current = gameGroups.value.map((group) => group.id)
     reorderGamesFrom.value = current
     reorderGamesDraft.value = [...current]
-    reorderError.value = ''
 }
 
 async function cancelReorderGames() {
     reorderGamesFrom.value = null
-    reorderError.value = ''
     await nextTick()
     reorderGamesButton.value?.$el?.focus()
 }
@@ -197,7 +191,6 @@ async function saveGameOrder() {
     if (!fromGroup || !gameOrderChanged.value || savingGameOrder.value) return
 
     savingGameOrder.value = true
-    reorderError.value = ''
     let done = false
     try {
         const allIds = catalogItems.value.map((item) => item.id)
@@ -212,7 +205,7 @@ async function saveGameOrder() {
         done = true
     } catch (error) {
         await refreshCatalog()
-        reorderError.value = adminErrorMessage(error, 'Could not save game order.')
+        toastAdminError(error, 'Could not save game order.')
     } finally {
         savingGameOrder.value = false
         if (done) await cancelReorderGames()
@@ -225,21 +218,18 @@ function beginReorderPeriods(group: GameStatsGroup) {
     reorderingGroupId.value = group.id
     reorderPeriodsFrom.value = current
     reorderPeriodsDraft.value = [...current]
-    reorderError.value = ''
 }
 
 function cancelReorderPeriods() {
     reorderingGroupId.value = null
     reorderPeriodsFrom.value = []
     reorderPeriodsDraft.value = []
-    reorderError.value = ''
 }
 
 async function savePeriodOrder() {
     if (!reorderingGroupId.value || !periodOrderChanged.value || savingPeriodOrder.value) return
 
     savingPeriodOrder.value = true
-    reorderError.value = ''
     let done = false
     try {
         const allIds = statItems.value.map((item) => item.id)
@@ -258,7 +248,7 @@ async function savePeriodOrder() {
         done = true
     } catch (error) {
         await refreshStats()
-        reorderError.value = adminErrorMessage(error, 'Could not save period order.')
+        toastAdminError(error, 'Could not save period order.')
     } finally {
         savingPeriodOrder.value = false
         if (done) cancelReorderPeriods()
@@ -398,14 +388,6 @@ useHead({ title: 'Game Stats' })
                 v-if="loadError"
                 role="alert"
                 :title="adminErrorMessage(loadError, 'Failed to load Game Stats.')"
-                color="error"
-                variant="subtle"
-            />
-
-            <UAlert
-                v-if="reorderError"
-                role="alert"
-                :title="reorderError"
                 color="error"
                 variant="subtle"
             />

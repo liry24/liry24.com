@@ -4,7 +4,6 @@ export const useAdminSessions = () => {
     const { session, signOut } = useAppSession()
     const sessions = ref<Array<Session>>([])
     const busy = ref(false)
-    const failure = ref('')
     let generation = 0
     let activeWrite = false
 
@@ -17,7 +16,6 @@ export const useAdminSessions = () => {
         const currentGeneration = ++generation
         busy.value = true
         if (isWrite) activeWrite = true
-        failure.value = ''
 
         try {
             if (all) {
@@ -35,8 +33,12 @@ export const useAdminSessions = () => {
             if (currentGeneration === generation && sessionId === session.value?.id)
                 sessions.value = result.data ?? []
         } catch {
-            if (currentGeneration === generation && sessionId === session.value?.id)
-                failure.value = 'Could not update sessions. Please try again.'
+            if (currentGeneration === generation && sessionId === session.value?.id) {
+                toastAdminError(
+                    'Could not update sessions. Please try again.',
+                    'Could not update sessions. Please try again.',
+                )
+            }
         } finally {
             if (isWrite) activeWrite = false
             if (currentGeneration === generation) busy.value = false
@@ -48,7 +50,6 @@ export const useAdminSessions = () => {
         (nextId, prevId) => {
             generation += 1
             sessions.value = []
-            failure.value = ''
             busy.value = false
             if (nextId && nextId !== prevId) void run()
         },
@@ -62,7 +63,6 @@ export const useAdminSessions = () => {
     return {
         sessions,
         busy,
-        failure,
         current: session,
         refresh: () => run(),
         revoke: (token: string) => run(token),

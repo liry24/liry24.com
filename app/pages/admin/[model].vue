@@ -123,7 +123,6 @@ const {
     visibleOrder,
     orderChanged,
     savingOrder,
-    reorderError,
     beginReorder,
     cancelReorder,
     saveOrder,
@@ -217,14 +216,6 @@ useHead({ title: meta.title })
                 v-if="error"
                 role="alert"
                 :title="adminErrorMessage(error, `Failed to load ${meta.title}.`)"
-                color="error"
-                variant="subtle"
-            />
-
-            <UAlert
-                v-if="reorderError"
-                role="alert"
-                :title="reorderError"
                 color="error"
                 variant="subtle"
             />

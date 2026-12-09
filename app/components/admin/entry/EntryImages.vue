@@ -14,8 +14,6 @@ const emit = defineEmits<{
 }>()
 const { uploadImage } = useAdminMediaUpload(() => props.folder)
 const uploading = ref(false)
-const uploadError = ref('')
-const selectionError = ref('')
 const previews = computed(() => {
     const occurrences = new Map<string, number>()
     return model.value.map((image, index) => {
@@ -32,8 +30,6 @@ const previews = computed(() => {
 async function upload(files: Array<File>) {
     if (uploading.value || props.disabled) return
     uploading.value = true
-    uploadError.value = ''
-    selectionError.value = ''
     emit('busy', true)
     const entries: Array<{ file: File; media: MediaReference }> = []
     const errors: Array<string> = []
@@ -63,8 +59,12 @@ async function upload(files: Array<File>) {
         }
 
         const failed = errors.filter(Boolean)
-        if (failed.length)
-            uploadError.value = `Could not upload ${failed.join(', ')}. Choose the failed files again to retry.`
+        if (failed.length) {
+            toastAdminError(
+                `Could not upload ${failed.join(', ')}. Choose the failed files again to retry.`,
+                'Could not upload images.',
+            )
+        }
     } finally {
         uploading.value = false
         emit('busy', false)
@@ -92,12 +92,13 @@ function move(from: number, to: number) {
             :max-size="10 * 1024 * 1024"
             @files="upload"
             @reject="
-                selectionError = `${$event.map((file) => file.name).join(', ')}: choose a PNG, JPEG, WebP, AVIF, or GIF up to 10 MB.`
+                toastAdminError(
+                    `${$event.map((file) => file.name).join(', ')}: choose a PNG, JPEG, WebP, AVIF, or GIF up to 10 MB.`,
+                    'Unsupported image file.',
+                )
             "
             @remove="(index) => (model = model.filter((_, itemIndex) => itemIndex !== index))"
             @move="move"
         />
-        <p v-if="selectionError" class="ui-error" role="alert">{{ selectionError }}</p>
-        <p v-if="uploadError" class="ui-error" role="alert">{{ uploadError }}</p>
     </UiField>
 </template>

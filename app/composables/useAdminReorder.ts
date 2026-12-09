@@ -8,7 +8,6 @@ export const useAdminReorder = (options: {
     const reorderFrom = ref<Array<string> | null>(null)
     const orderDraft = ref<Array<string>>([])
     const savingOrder = ref(false)
-    const reorderError = ref('')
 
     const reordering = computed(() => reorderFrom.value !== null)
     const visibleOrder = computed({
@@ -24,7 +23,6 @@ export const useAdminReorder = (options: {
     const beginReorder = () => {
         reorderFrom.value = options.currentOrder.value
         orderDraft.value = options.currentOrder.value
-        reorderError.value = ''
     }
 
     const endReorder = async () => {
@@ -34,7 +32,6 @@ export const useAdminReorder = (options: {
     }
 
     const cancelReorder = () => {
-        reorderError.value = ''
         void endReorder()
     }
 
@@ -43,7 +40,6 @@ export const useAdminReorder = (options: {
         if (!from || !orderChanged.value || savingOrder.value) return
 
         savingOrder.value = true
-        reorderError.value = ''
         let resetOrder = false
         try {
             await $fetch('/api/admin/reorder', {
@@ -63,7 +59,7 @@ export const useAdminReorder = (options: {
                     options.currentOrder.value.length !== from.length ||
                     options.currentOrder.value.some((id, index) => id !== from[index])
             }
-            reorderError.value = adminErrorMessage(error, 'Could not save order.')
+            toastAdminError(error, 'Could not save order.')
         } finally {
             savingOrder.value = false
             if (resetOrder) await endReorder()
@@ -75,7 +71,6 @@ export const useAdminReorder = (options: {
         visibleOrder,
         orderChanged,
         savingOrder,
-        reorderError,
         beginReorder,
         cancelReorder,
         saveOrder,
