@@ -19,7 +19,7 @@ const readAutoImportPaths = (declarationUrl: URL) => {
     if (!existsSync(declarationUrl)) return []
 
     const declarations = readFileSync(declarationUrl, 'utf8')
-    const paths = new Map<string, Array<string>>()
+    const paths = new Map<string, Set<string>>()
 
     for (const [, specifiers, source] of declarations.matchAll(
         /^export \{ (.+) \} from '([^']+)';$/gm,
@@ -27,13 +27,22 @@ const readAutoImportPaths = (declarationUrl: URL) => {
         if (!source || !specifiers || source.startsWith('.')) continue
 
         const names = specifiers.split(', ').filter((specifier) => !specifier.includes(' '))
+        if (names.length === 0) continue
+
         const sources = source.startsWith('#app/') ? [source, '#app', 'nuxt/app'] : [source]
-        for (const name of sources) paths.set(name, [...(paths.get(name) ?? []), ...names])
+        for (const name of sources) {
+            let bucket = paths.get(name)
+            if (!bucket) {
+                bucket = new Set()
+                paths.set(name, bucket)
+            }
+            for (const specifier of names) bucket.add(specifier)
+        }
     }
 
     return Array.from(paths, ([name, importNames]) => ({
         name,
-        importNames,
+        importNames: Array.from(importNames),
         message: autoImportMessage,
     }))
 }

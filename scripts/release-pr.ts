@@ -413,16 +413,21 @@ export function mergeReleaseBody(
 export function truncateReleaseBody(body: string, limit = 65_536): string {
     if (body.length <= limit) return body
 
+    const markerStartIndex = body.indexOf(MARKER_START)
     const markerEndIndex = body.lastIndexOf(MARKER_END)
     if (markerEndIndex !== -1) {
         const afterMarker = body.slice(markerEndIndex + MARKER_END.length)
         const notice = `\n\n_Changelog truncated: exceeded GitHub's ${limit} character limit._\n${MARKER_END}`
         const budget = limit - notice.length - afterMarker.length
+        const minKeptEnd =
+            markerStartIndex !== -1 && markerStartIndex < markerEndIndex
+                ? markerStartIndex + MARKER_START.length
+                : 1
 
-        if (budget > 0) {
+        if (budget >= minKeptEnd) {
             const cut = body.slice(0, Math.min(markerEndIndex, budget))
             const lastBreak = cut.lastIndexOf('\n')
-            const kept = (lastBreak > 0 ? cut.slice(0, lastBreak) : cut).trimEnd()
+            const kept = (lastBreak >= minKeptEnd ? cut.slice(0, lastBreak) : cut).trimEnd()
             return `${kept}${notice}${afterMarker}`
         }
     }
