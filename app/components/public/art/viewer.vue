@@ -12,6 +12,7 @@ const hasMeta = computed(() => Boolean(item.data.authoredAt || item.data.images.
     <EntryViewerModal
         v-model:open="open"
         :title="item.data.title"
+        description="Artwork details"
         :share-path="`/arts?open=${encodeURIComponent(item.data.slug)}`"
         :external-href="item.data.href"
         external-label="Open artwork"

@@ -3,6 +3,16 @@ const chartTooltipConfig = {
     portal: true,
     content: { collisionPadding: 16, sticky: 'always' },
 } as const
+
+const isRankPoint = (value: unknown): value is RankPoint =>
+    typeof value === 'object' &&
+    value !== null &&
+    'record' in value &&
+    typeof value.record === 'object' &&
+    value.record !== null &&
+    'period' in value &&
+    typeof value.period === 'object' &&
+    value.period !== null
 </script>
 
 <script setup lang="ts">
@@ -18,11 +28,11 @@ const hasPoints = computed(() =>
 )
 const definition = computed(() => gameChart(periods, metric, gradientId))
 const tooltipData = (value: unknown) => {
-    const datum = value as RankPoint
+    if (!isRankPoint(value)) return null
     return {
-        imageSrc: mediaUrl(datum.record.image),
-        period: datum.period.period,
-        formatted: formatGameValue(datum.record, metric),
+        imageSrc: mediaUrl(value.record.image),
+        period: value.period.period,
+        formatted: formatGameValue(value.record, metric),
     }
 }
 </script>
@@ -38,21 +48,24 @@ const tooltipData = (value: unknown) => {
         :aria-label="`${game} ${metric.label} history`"
     >
         <template #tooltip="{ primaryPoint }">
-            <div
-                v-for="tip in [tooltipData(primaryPoint.datum)]"
-                :key="0"
-                class="flex items-center gap-2.5"
-            >
-                <img v-if="tip.imageSrc" :src="tip.imageSrc" alt="" class="size-8 object-contain" />
-                <div>
-                    <p class="text-muted text-xs">
-                        {{ tip.period }}
-                    </p>
-                    <p class="font-medium tabular-nums">
-                        {{ tip.formatted }}
-                    </p>
+            <template v-for="tip in [tooltipData(primaryPoint.datum)]" :key="0">
+                <div v-if="tip" class="flex items-center gap-2.5">
+                    <img
+                        v-if="tip.imageSrc"
+                        :src="tip.imageSrc"
+                        alt=""
+                        class="size-8 object-contain"
+                    />
+                    <div>
+                        <p class="text-muted text-xs">
+                            {{ tip.period }}
+                        </p>
+                        <p class="font-medium tabular-nums">
+                            {{ tip.formatted }}
+                        </p>
+                    </div>
                 </div>
-            </div>
+            </template>
         </template>
     </UChart>
     <p v-else class="text-muted py-12 text-center text-sm">

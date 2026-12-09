@@ -12,6 +12,24 @@ const switchTheme = () => {
     colorMode.preference = nextTheme.value
 }
 
+const resolveTransitionOrigin = (event: MouseEvent) => {
+    if (event.clientX !== 0 || event.clientY !== 0) return { x: event.clientX, y: event.clientY }
+
+    const target = event.currentTarget
+    if (
+        target &&
+        typeof target === 'object' &&
+        'getBoundingClientRect' in target &&
+        typeof target.getBoundingClientRect === 'function'
+    ) {
+        const rect = (target as Element).getBoundingClientRect()
+        if (rect.width > 0 || rect.height > 0)
+            return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    }
+
+    return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+}
+
 const startViewTransition = (event: MouseEvent) => {
     if (
         !document.startViewTransition ||
@@ -21,8 +39,7 @@ const startViewTransition = (event: MouseEvent) => {
         return
     }
 
-    const x = event.clientX
-    const y = event.clientY
+    const { x, y } = resolveTransitionOrigin(event)
     const endRadius = Math.hypot(
         Math.max(x, window.innerWidth - x),
         Math.max(y, window.innerHeight - y),
@@ -30,8 +47,9 @@ const startViewTransition = (event: MouseEvent) => {
 
     const root = document.documentElement
     root.classList.add('theme-transition')
-    const transition = document.startViewTransition(() => {
+    const transition = document.startViewTransition(async () => {
         switchTheme()
+        await nextTick()
     })
     themeTransition = transition
 
