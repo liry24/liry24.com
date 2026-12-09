@@ -137,15 +137,25 @@ export function expandGameMentionsInMarkdown(
     let activeFence: string | null = null
     return lines
         .map((line) => {
-            const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line)
-            if (fenceMatch?.[1]) {
-                const marker = fenceMatch[1]
-                if (!activeFence) activeFence = marker
-                else if (marker[0] === activeFence[0] && marker.length >= activeFence.length)
-                    activeFence = null
-                return line
+            if (!activeFence) {
+                const openMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+                if (
+                    openMatch?.[1] &&
+                    (openMatch[1][0] === '~' || !(openMatch[2] ?? '').includes('`'))
+                ) {
+                    activeFence = openMatch[1]
+                    return line
+                }
+                return expandGameMentionsInText(line, namesBySlug)
             }
-            return activeFence ? line : expandGameMentionsInText(line, namesBySlug)
+            const closeMatch = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)
+            if (
+                closeMatch?.[1] &&
+                closeMatch[1][0] === activeFence[0] &&
+                closeMatch[1].length >= activeFence.length
+            )
+                activeFence = null
+            return line
         })
         .join('\n')
 }

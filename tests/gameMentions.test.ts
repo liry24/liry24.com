@@ -1,6 +1,12 @@
+import type { Node } from 'comark'
 import { expect, test } from 'vitest'
 
-import { gameTitleParts, postGameSlugs } from '../shared/utils/gameMentions'
+import {
+    expandGameMentionsInMarkdown,
+    gameTitleParts,
+    postGameSlugs,
+} from '../shared/utils/gameMentions'
+import { normalizeGameMentionNode } from '../shared/utils/postMarkdown'
 
 test('post game references preserve exact slugs and skip code, escapes, and links', async () => {
     const source =
@@ -35,4 +41,20 @@ test('titles use matching backtick runs and consume unmatched opening runs toget
                 .join(''),
         ).toBe(title)
     }
+})
+
+test('expandGameMentionsInMarkdown follows CommonMark closing fence rules', () => {
+    const names = new Map([['valorant', 'Valorant']])
+    const markdown = ['````md', '```ts', ':game[valorant]', '````', 'Outside :game[valorant]'].join(
+        '\n',
+    )
+    expect(expandGameMentionsInMarkdown(markdown, names)).toBe(
+        ['````md', '```ts', ':game[valorant]', '````', 'Outside Valorant'].join('\n'),
+    )
+})
+
+test('normalizeGameMentionNode downgrades invalid slugs to plain span', () => {
+    const node: Node = ['GAME-MENTION', { slug: '../bad' }, 'child']
+    normalizeGameMentionNode(node)
+    expect(node).toEqual(['span', {}, '../bad'])
 })

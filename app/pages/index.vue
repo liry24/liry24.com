@@ -30,7 +30,7 @@ onMounted(() => {
 
 useHead({ titleTemplate: null })
 useSeoMeta({ title: 'Liry24', description: 'Personal website of Liry24.' })
-defineOgImage('Home.takumi', { width: 1200, height: 630 })
+defineOgImage('Public.takumi')
 </script>
 
 <template>

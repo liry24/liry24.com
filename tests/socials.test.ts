@@ -11,6 +11,8 @@ test('social redirects preserve ordinary segments and reserve app routes', () =>
         '..',
         'posts',
         'ADMIN',
+        'cdn-cgi',
+        'CDN-CGI',
         '_nuxt',
         'api',
         'rss.xml',
@@ -23,6 +25,9 @@ test('social redirects preserve ordinary segments and reserve app routes', () =>
         'a?b',
         'a#b',
         'a\nb',
+        'a\u007fb',
+        'a\u00a0b',
+        'a\u200bb',
     ])
         expect(socialSlug(slug)).toBe(false)
 })
