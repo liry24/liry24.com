@@ -46,6 +46,7 @@ export type CollectionDocumentData = PostData | PortfolioDataMap[PortfolioCollec
 export interface PortfolioItem<TName extends PortfolioCollectionName = PortfolioCollectionName> {
     id: string
     data: PortfolioDataMap[TName]
+    excerpt?: string
 }
 
 export interface PortfolioCollectionResponse<

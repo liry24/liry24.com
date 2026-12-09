@@ -32,12 +32,7 @@ export default defineNuxtConfig({
 
     devtools: { enabled: true, timeline: { enabled: false } },
 
-    css: [
-        '~/assets/css/main.css',
-        '~/assets/css/cursor.css',
-        '~/assets/css/sentence.css',
-        '~/assets/css/squircle.css',
-    ],
+    css: ['~/assets/css/main.css'],
 
     imports: { presets: [{ from: 'cn', imports: ['cn'] }] },
 
@@ -173,7 +168,6 @@ export default defineNuxtConfig({
                 '@unhead/schema-org/vue',
                 '@comark/vue',
                 'comark-ui/vue/lazy',
-                '@yeger/vue-masonry-wall',
                 '@tanstack/charts',
                 '@tanstack/charts/scales/linear',
                 '@tanstack/charts/scales/point',

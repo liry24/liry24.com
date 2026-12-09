@@ -56,7 +56,6 @@
         "@vite-hub/ui": "0.10.0",
         "@vite-hub/workspace": "0.10.0",
         "@vueuse/nuxt": "^15.1.0",
-        "@yeger/vue-masonry-wall": "^6.1.5",
         "ai": "7.1.1",
         "better-auth": "1.7.30",
         "cn": "^0.5.2",

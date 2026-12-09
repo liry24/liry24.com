@@ -35,7 +35,6 @@
         "@vite-hub/ui": "0.10.0",
         "@vite-hub/workspace": "0.10.0",
         "@vueuse/nuxt": "^15.1.0",
-        "@yeger/vue-masonry-wall": "^6.1.5",
         "ai": "7.1.1",
         "better-auth": "1.7.30",
         "cn": "^0.5.2",
@@ -113,7 +112,6 @@
       },
       "optionalPeers": [
         "@nuxt/kit",
-        "@nuxt/ui",
         "nuxt",
       ],
     },
@@ -1470,10 +1468,6 @@
     "@xterm/addon-fit": ["@xterm/addon-fit@0.11.0", "", {}, "sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g=="],
 
     "@xterm/xterm": ["@xterm/xterm@6.0.0", "", {}, "sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg=="],
-
-    "@yeger/debounce": ["@yeger/debounce@2.0.21", "", {}, "sha512-luamlZAVXNiVB+OBJt0+RMXg3E9G6t9zZIHfSli8wiU7vcWHkUXNSjCk1lGk4yNfbrVQY8SFRJsQuF2g5Xs+pA=="],
-
-    "@yeger/vue-masonry-wall": ["@yeger/vue-masonry-wall@6.1.5", "", { "dependencies": { "@yeger/debounce": "2.0.21" }, "peerDependencies": { "vue": "^3.5.19" } }, "sha512-Y9Jez4ULZztJS30BPqKmAkkwzjvt8BvvLOi/gaHqFlXzRBjXYsh+ffxdBcJXdSYnbdALXw20/CcGnXDT8xroZQ=="],
 
     "@yuku-toolchain/darwin-arm64": ["@yuku-toolchain/darwin-arm64@0.29.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-/K9IaF2LUmB2czLZcWuq6qKnADbKddhHb5Bsxh2JUExPO+E7lAdRDoN4TwBUuwHMfgashiQcn9eH2DXWCZzRHw=="],
 

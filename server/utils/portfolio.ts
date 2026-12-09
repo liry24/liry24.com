@@ -1,3 +1,5 @@
+import { markdownPlainText } from '@liry24/ui/markdown-plain-text'
+
 import content from '#server/content'
 
 export const portfolioListModels = [
@@ -27,6 +29,15 @@ export async function listSortedPortfolioCollection<TName extends PortfolioListM
 ): Promise<Array<PortfolioItem<TName>>> {
     const items = await portfolioCollectionLoaders[name]()
     items.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
+    if (name === 'works') {
+        return items.map(({ id, data }) => {
+            const excerpt =
+                'description' in data && typeof data.description === 'string' && data.description
+                    ? markdownPlainText(data.description)
+                    : undefined
+            return excerpt ? { id, data, excerpt } : { id, data }
+        })
+    }
     return items.map(({ id, data }) => ({ id, data }))
 }
 
