@@ -21,11 +21,7 @@ export const useAdminContentActions = (
             toast.add({ title: `Published ${noun}`, color: 'success' })
             await refresh()
         } catch (error) {
-            toast.add({
-                title: 'Publish failed',
-                description: adminErrorMessage(error, `Could not publish ${noun}.`),
-                color: 'error',
-            })
+            toastAdminError(error, `Could not publish ${noun}.`, 'Publish failed')
         } finally {
             busyId.value = null
         }
@@ -41,11 +37,7 @@ export const useAdminContentActions = (
             toast.add({ title: `Deleted ${noun}`, color: 'neutral' })
             await refresh()
         } catch (error) {
-            toast.add({
-                title: 'Delete failed',
-                description: adminErrorMessage(error, `Could not delete ${noun}.`),
-                color: 'error',
-            })
+            toastAdminError(error, `Could not delete ${noun}.`, 'Delete failed')
         } finally {
             busyId.value = null
         }
@@ -68,11 +60,7 @@ export const useAdminContentActions = (
             await refresh()
             return true
         } catch (error) {
-            toast.add({
-                title: 'Schedule failed',
-                description: adminErrorMessage(error, `Could not schedule ${noun}.`),
-                color: 'error',
-            })
+            toastAdminError(error, `Could not schedule ${noun}.`, 'Schedule failed')
             return false
         } finally {
             busyId.value = null
@@ -93,11 +81,7 @@ export const useAdminContentActions = (
             await refresh()
             return true
         } catch (error) {
-            toast.add({
-                title: 'Unschedule failed',
-                description: adminErrorMessage(error, 'Could not cancel schedule.'),
-                color: 'error',
-            })
+            toastAdminError(error, 'Could not cancel schedule.', 'Unschedule failed')
             return false
         } finally {
             busyId.value = null

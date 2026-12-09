@@ -101,7 +101,7 @@ async function exerciseStatsEditor(page: Page) {
     await peak.fill('1.5')
     const save = dialog.getByRole('button', { name: 'Save draft' })
     await save.click()
-    await dialog.getByRole('alert').first().waitFor()
+    await dialog.locator('.ui-error').first().waitFor()
     await peak.fill('0')
     await chooseGameOption(dialog, page, 'Apex', 'Apex Legends')
     const rank = dialog.getByRole('textbox', { name: 'Rank', exact: true })
@@ -191,9 +191,10 @@ async function exerciseArtworkEditor(page: Page, bytes: Buffer) {
         await dialog
             .locator('input[type=file]')
             .setInputFiles(files.map((name) => ({ name, mimeType: 'image/png', buffer: bytes })))
-        await dialog
-            .getByRole('alert')
-            .getByText(/rejected-art.png/)
+        await page
+            .getByRole('region', { name: /Notifications/ })
+            .getByText(/rejected-art\.png/)
+            .first()
             .waitFor()
         const image = dialog.getByRole('img', { name: 'Gallery images 1' })
         expect(await image.getAttribute('src')).toMatch(/first-art-[0-9a-f-]{36}\.png$/u)
@@ -279,7 +280,7 @@ async function exercisePostEditor(page: Page) {
         page.getByRole('menuitem', { name: 'Save draft' }).click(),
     ])
     expect(validation.status()).toBe(400)
-    await editor.getByRole('alert').first().waitFor()
+    await editor.locator('.ui-error').first().waitFor()
 
     const manual = editor.getByRole('checkbox', { name: 'Enter slug manually' })
     await manual.check()
@@ -329,7 +330,11 @@ async function exercisePostEditor(page: Page) {
     })
     try {
         await publish.click()
-        await editor.getByText('Could not confirm which version of the post was saved.').waitFor()
+        await page
+            .getByRole('region', { name: /Notifications/ })
+            .getByText('Could not confirm which version of the post was saved.')
+            .first()
+            .waitFor()
         expect(publishRequests).toEqual([])
     } finally {
         await page.unroute(postForm)

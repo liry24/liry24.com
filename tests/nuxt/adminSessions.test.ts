@@ -23,6 +23,7 @@ const { boundary } = vi.hoisted(() => ({
     boundary: {
         client: undefined as MockAuthClient | undefined,
         identity: undefined as MockAppSession | undefined,
+        toastAdd: vi.fn(),
     },
 }))
 
@@ -38,6 +39,9 @@ mockNuxtImport('authClient', () => ({
     revokeOtherSessions: () => getClient().revokeOtherSessions(),
 }))
 mockNuxtImport('useAppSession', () => () => boundary.identity)
+mockNuxtImport('toastAdminError', () => (error: unknown, fallback: string, title?: string) => {
+    boundary.toastAdd({ error, fallback, title })
+})
 
 interface MountedWrapper {
     unmount(): void
@@ -61,6 +65,7 @@ beforeEach(() => {
             return {}
         }),
     }
+    boundary.toastAdd.mockReset()
     boundary.identity = {
         user: ref({ id: 'alice' }),
         session: ref({ id: 'current' }),
@@ -109,8 +114,11 @@ test('failures are visible, concurrent writes are ignored, and identities cannot
     const upstreamError = 'SENSITIVE_REMOTE_DETAIL'
     finish({ error: { message: upstreamError } })
     await pending
-    expect(sessions.failure.value).toBeTruthy()
-    expect(sessions.failure.value).not.toContain(upstreamError)
+    expect(boundary.toastAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ fallback: expect.any(String) }),
+    )
+    const toastPayload = JSON.stringify(boundary.toastAdd.mock.calls.at(-1))
+    expect(toastPayload).not.toContain(upstreamError)
     if (boundary.identity) boundary.identity.session.value = null
 
     expect(sessions.sessions.value).toEqual([])

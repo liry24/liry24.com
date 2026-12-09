@@ -7,14 +7,12 @@ const props = withDefaults(
         schedules?: Array<ContentSchedule>
         busy?: boolean
         saving?: boolean
-        error?: string
         finalFocus?: () => HTMLElement | null
     }>(),
     {
         schedules: () => [],
         busy: false,
         saving: false,
-        error: '',
         finalFocus: undefined,
     },
 )
@@ -25,7 +23,6 @@ const emit = defineEmits<{
 
 const localInput = ref('')
 const validationError = ref('')
-const displayError = computed(() => validationError.value || props.error)
 
 watch(open, (value) => {
     if (!value) return
@@ -59,11 +56,11 @@ const handleSubmit = () => {
         @submit="handleSubmit"
     >
         <div class="grid gap-4">
-            <UiAlert v-if="displayError">{{ displayError }}</UiAlert>
             <UiField
                 v-if="!schedules.length"
                 label="Schedule at"
                 description="Use your local time."
+                :error="validationError || undefined"
                 required
             >
                 <UiInput v-model="localInput" type="datetime-local" :disabled="busy" required />

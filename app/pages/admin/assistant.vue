@@ -58,6 +58,12 @@ const handleSubmit = async (payload: PromptInputSubmitEvent) => {
     await sendMessage({ files: [...payload.files] })
 }
 
+watch(error, (currentError) => {
+    if (!currentError) return
+    toastAdminError(currentError, 'Assistant request failed.')
+    clearError()
+})
+
 const resetConversation = async () => {
     await stop()
     clearError()
@@ -93,16 +99,6 @@ useHead({ title: 'Assistant' })
         </template>
 
         <template #body>
-            <UAlert
-                v-if="error"
-                role="alert"
-                :title="error.message || 'Assistant request failed.'"
-                color="error"
-                variant="subtle"
-                close
-                @update:open="clearError"
-            />
-
             <div class="border-default min-h-0 flex-1 overflow-y-auto rounded-lg border p-4">
                 <div
                     v-if="messages.length === 0"

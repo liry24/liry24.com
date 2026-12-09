@@ -13,12 +13,7 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const busyId = ref<string | null>(null)
-const deleteError = ref('')
 const failedImages = reactive(new Set<string>())
-
-watch(open, (value) => {
-    if (value) deleteError.value = ''
-})
 
 function imageSrc(item: GameCatalogItem): string | undefined {
     const src = mediaUrl(item.data.icon) || item.data.cover || undefined
@@ -44,13 +39,12 @@ function openSettings(event: MouseEvent, item: GameCatalogItem) {
 async function deleteGame(item: GameCatalogItem) {
     if (busyId.value) return
     busyId.value = item.id
-    deleteError.value = ''
     try {
         await $fetch(`/api/admin/games/${encodeURIComponent(item.id)}`, { method: 'DELETE' })
         toast.add({ title: `Removed ${item.data.name}`, color: 'neutral' })
         emit('deleted')
     } catch (error) {
-        deleteError.value = adminErrorMessage(error, 'Could not remove game.')
+        toastAdminError(error, 'Could not remove game.')
     } finally {
         busyId.value = null
     }
@@ -71,10 +65,6 @@ async function deleteGame(item: GameCatalogItem) {
                 Games are registered automatically when referenced in Game Stats or mentioned in
                 posts. Customize icons, adjust metrics, or remove unused games here.
             </p>
-
-            <UiAlert v-if="deleteError">
-                {{ deleteError }}
-            </UiAlert>
 
             <p v-if="!items.length" class="ui-description py-4 text-center">
                 No registered games yet.
