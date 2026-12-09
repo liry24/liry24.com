@@ -75,7 +75,7 @@ export function gameCatalog() {
                 .where(inArray(table.igdbId, catalogLookupValues(igdbIds)))
         },
         async bySlug(slug: string) {
-            return await db.select(selection).from(table).where(eq(table.slug, slug)).get()
+            return await db.select(versionedSelection).from(table).where(eq(table.slug, slug)).get()
         },
         async byIds(ids: ReadonlyArray<string>) {
             if (!ids.length) return []

@@ -48,11 +48,9 @@ export default defineEventHandler(async (event): Promise<PostDetailResponse | Re
         id: full.id,
         url: full.url ?? null,
         data,
-        body: full.body,
         document,
         games: gameMentionDataBySlug(games),
         description,
-        publishedAt: full.updatedAt ?? undefined,
         updatedAt: full.updatedAt ?? undefined,
     }
 })

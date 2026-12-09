@@ -244,8 +244,11 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         expect(published).toMatchObject({
             id: postId,
             data: { plainTitle: 'Article about First Game', gameMentions: ['igdb-100'] },
-            body: originalBody,
+            document: {
+                nodes: expect.arrayContaining([['p', {}, 'Original article.']]),
+            },
         })
+        expect(published).not.toHaveProperty('body')
 
         expect((await save(revisedBody)).status).toBe(201)
         const scheduleResponse = await publish(
@@ -338,7 +341,7 @@ describe.runIf(process.env.LIRY24_TEST_BUILT_WORKER === 'true')('built Worker', 
         expect(Date.parse(date)).toBeGreaterThanOrEqual(since)
         const detail = await fetch('/api/posts/first-release')
         expect(await detail.json()).toMatchObject({
-            publishedAt: date,
+            updatedAt: date,
             description: 'A test post.',
         })
 

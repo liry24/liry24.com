@@ -105,10 +105,8 @@ export interface PostDetailResponse {
     id: string
     url: string | null
     data: Omit<PostData, 'generateSlugOnPublish'>
-    body: string
     document: PostRenderedDocument
     games: Record<string, GameMentionData>
     description?: string
-    publishedAt?: string
     updatedAt?: string
 }

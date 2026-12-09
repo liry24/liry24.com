@@ -4,7 +4,7 @@ export default defineEventHandler(async (event): Promise<PostCardsPage | Respons
     const parsed = z
         .object({
             game: z.string().regex(gameSlugPattern).optional(),
-            limit: z.coerce.number().int().min(1).max(1000).default(20),
+            limit: z.coerce.number().int().min(1).max(100).default(20),
             offset: z.coerce.number().int().nonnegative().default(0),
         })
         .safeParse(getQuery(event))
@@ -12,13 +12,17 @@ export default defineEventHandler(async (event): Promise<PostCardsPage | Respons
 
     const input = parsed.data
     const catalog = gameCatalog()
-    const filterGame = input.game ? await catalog.bySlug(input.game) : undefined
-    if (input.game && !filterGame) return { items: [], total: 0, games: {} }
-
-    const [snapshot, catalogRev] = await Promise.all([
-        getPublishedPostsSnapshot(),
+    const [filterGame, catalogRev] = await Promise.all([
+        input.game ? catalog.bySlug(input.game) : Promise.resolve(undefined),
         catalog.revision(),
     ])
+    if (input.game && !filterGame) {
+        if (applyPublicCacheHeaders(event, `post-cards-missing-${input.game}-g${catalogRev}`))
+            return notModifiedResponse(event)
+        return { items: [], total: 0, games: {} }
+    }
+
+    const snapshot = await getPublishedPostsSnapshot()
     const revision = snapshot.revision
     const etag = `post-cards-${revision ?? 'empty'}-g${catalogRev}-${input.game ?? ''}-${input.limit}-${input.offset}`
     if (applyPublicCacheHeaders(event, etag)) return notModifiedResponse(event)

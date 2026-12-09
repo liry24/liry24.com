@@ -10,6 +10,7 @@ interface PublishedPostsSnapshot {
     items: Array<PublishedPost>
     bySlug: Map<string, PublishedPost>
     byId: Map<string, PublishedPost>
+    cards: Map<string, Promise<PostCard>>
 }
 
 interface SnapshotCache<T> {
@@ -68,9 +69,17 @@ export async function getPublishedPostsSnapshot(): Promise<PublishedPostsSnapsho
             if (!bySlug.has(item.data.slug)) bySlug.set(item.data.slug, item)
             byId.set(item.id, item)
         }
-        return { revision, items, bySlug, byId }
+        return { revision, items, bySlug, byId, cards: new Map() }
     })
-    return snapshot ?? { revision: null, items: [], bySlug: new Map(), byId: new Map() }
+    return (
+        snapshot ?? {
+            revision: null,
+            items: [],
+            bySlug: new Map(),
+            byId: new Map(),
+            cards: new Map(),
+        }
+    )
 }
 
 export async function getPublishedSocialsMap(): Promise<Map<string, string>> {
@@ -110,8 +119,13 @@ export function getParsedPostContent(digest: string | undefined, body: string) {
     return pending
 }
 
+type PublicCacheEvent = {
+    req: Pick<RequestEvent['req'], 'headers'>
+    res: Pick<RequestEvent['res'], 'headers' | 'status'>
+}
+
 export function applyPublicCacheHeaders(
-    event: RequestEvent,
+    event: PublicCacheEvent,
     etagSeed: string,
     maxAge = 0,
     sMaxAge = 60,
@@ -141,6 +155,6 @@ export function applyPublicCacheHeaders(
     return true
 }
 
-export function notModifiedResponse(event: RequestEvent): Response {
+export function notModifiedResponse(event: Pick<PublicCacheEvent, 'res'>): Response {
     return new Response(null, { status: 304, headers: new Headers(event.res.headers) })
 }
