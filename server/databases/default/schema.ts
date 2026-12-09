@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 import type { GameRecordData } from '../../../shared/types/content.js'
 
@@ -9,7 +9,11 @@ export const gameCatalog = sqliteTable('game_catalog', {
     data: text({ mode: 'json' }).$type<GameRecordData>().notNull(),
 })
 
-export const postSlugs = sqliteTable('post_slugs', {
-    slug: text().primaryKey(),
-    postId: text('post_id').notNull(),
-})
+export const postSlugs = sqliteTable(
+    'post_slugs',
+    {
+        slug: text().primaryKey(),
+        postId: text('post_id').notNull(),
+    },
+    (table) => [index('post_slugs_post_id_idx').on(table.postId)],
+)

@@ -1,6 +1,19 @@
 import { defineContent, image, optional, seo } from 'vite-hub/content'
 import { documents } from 'vite-hub/content/collections'
 
+const gameNamesCacheTtlMs = 30_000
+let cachedGameNames: { expiresAt: number; namesBySlug: Map<string, string> } | undefined
+
+async function getGameNamesBySlug() {
+    const now = Date.now()
+    if (cachedGameNames && cachedGameNames.expiresAt > now) return cachedGameNames.namesBySlug
+
+    const catalogGames = await gameCatalog().list()
+    const namesBySlug = new Map(catalogGames.map((game) => [game.data.slug, game.data.name]))
+    cachedGameNames = { expiresAt: now + gameNamesCacheTtlMs, namesBySlug }
+    return namesBySlug
+}
+
 export const content = defineContent({
     store: { database: 'default', blob: 'default' },
     route: false,
@@ -28,7 +41,7 @@ export const content = defineContent({
     collections: {
         posts: documents({
             path: 'content/posts/**/*.md',
-            url: ({ data }) => `/posts/${encodeURIComponent(data.slug)}`,
+            url: ({ data }) => (data.slug ? `/posts/${encodeURIComponent(data.slug)}` : null),
             components: {
                 ...postComarkComponentInfo,
                 'game-mention': {
@@ -41,12 +54,9 @@ export const content = defineContent({
                 },
             },
             markdown: async (page) => {
-                const catalogGames = page.data.gameMentions?.length
-                    ? await gameCatalog().byIds(page.data.gameMentions)
-                    : []
-                const namesBySlug = new Map(
-                    catalogGames.map((game) => [game.data.slug, game.data.name]),
-                )
+                const namesBySlug = page.data.gameMentions?.length
+                    ? await getGameNamesBySlug()
+                    : new Map<string, string>()
                 const heading =
                     page.data.plainTitle?.trim() ||
                     expandGameMentionsInText(page.title ?? page.data.title, namesBySlug)

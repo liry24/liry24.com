@@ -34,11 +34,11 @@ export function getPublishedRevision() {
 
 async function readPublishedSnapshot<T>(
     cache: SnapshotCache<T>,
-    load: (revision: string) => Promise<T>,
+    load: (revision: string, pinnedRevision?: string) => Promise<T>,
 ): Promise<T | undefined> {
     if (isContentPreviewActive()) {
         const revision = await getPublishedRevision()
-        return revision === null ? undefined : load(revision)
+        return revision === null ? undefined : load(revision, undefined)
     }
 
     const revision = await getPublishedRevision()
@@ -48,7 +48,7 @@ async function readPublishedSnapshot<T>(
     }
     if (cache.current?.revision === revision) return cache.current.pending
 
-    const entry = { revision, pending: load(revision) }
+    const entry = { revision, pending: load(revision, revision) }
     cache.current = entry
     try {
         return await entry.pending
@@ -60,8 +60,8 @@ async function readPublishedSnapshot<T>(
 
 export async function getPublishedPostsSnapshot(): Promise<PublishedPostsSnapshot> {
     const ref = getContentReadRef()
-    const snapshot = await readPublishedSnapshot(postsCache, async (revision) => {
-        const items = await listAllCollectionItems(content.collection('posts'), ref)
+    const snapshot = await readPublishedSnapshot(postsCache, async (revision, pinnedRevision) => {
+        const items = await listAllCollectionItems(content.collection('posts'), ref, pinnedRevision)
         const bySlug = new Map<string, PublishedPost>()
         const byId = new Map<string, PublishedPost>()
         for (const item of items) {
@@ -75,8 +75,12 @@ export async function getPublishedPostsSnapshot(): Promise<PublishedPostsSnapsho
 
 export async function getPublishedSocialsMap(): Promise<Map<string, string>> {
     const ref = getContentReadRef()
-    const snapshot = await readPublishedSnapshot(socialsCache, async (revision) => {
-        const items = await listAllCollectionItems(content.collection('socials'), ref)
+    const snapshot = await readPublishedSnapshot(socialsCache, async (revision, pinnedRevision) => {
+        const items = await listAllCollectionItems(
+            content.collection('socials'),
+            ref,
+            pinnedRevision,
+        )
         const bySlug = new Map<string, string>()
         for (const { data } of items) if (!bySlug.has(data.slug)) bySlug.set(data.slug, data.href)
         return { revision, bySlug }
@@ -88,7 +92,11 @@ export function getParsedPostContent(digest: string | undefined, body: string) {
     if (digest === undefined) return parsePostContent(body)
 
     const cached = parsedPosts.get(digest)
-    if (cached) return cached
+    if (cached) {
+        parsedPosts.delete(digest)
+        parsedPosts.set(digest, cached)
+        return cached
+    }
 
     const pending = parsePostContent(body).catch((error: unknown) => {
         if (parsedPosts.get(digest) === pending) parsedPosts.delete(digest)

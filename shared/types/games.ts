@@ -1,35 +1,18 @@
-import type { GameRecordData, MediaReference, PortfolioItem } from '../types/content.js'
+import type { GameRecordData, GameStatsRecordData, PortfolioItem } from '../types/content.js'
 
-type GamePosition = {
-    value: number
-    label: string
-    image?: MediaReference | null
-    color?: string | null
+type NullableOptional<T> = {
+    [K in keyof T]: undefined extends T[K] ? T[K] | null : T[K]
 }
 
-export type GameMetric = {
-    key: string
-    label: string
-    format: 'integer' | 'decimal' | 'percent'
-    unit?: string | null
+type GamePosition = NullableOptional<GameRecordData['metrics'][number]['positions'][number]>
+
+export type GameMetric = Omit<NullableOptional<GameRecordData['metrics'][number]>, 'positions'> & {
     positions?: Array<GamePosition> | null
 }
 
-export type GameValue = {
-    key: string
-    value: number
-    label?: string | null
-    image?: MediaReference | null
-    color?: string | null
-}
+export type GameValue = NullableOptional<GameStatsRecordData['values'][number]>
 
-type GameData = {
-    slug: string
-    igdbId: number
-    name: string
-    cover?: string | null
-    icon?: MediaReference | null
-    primaryMetric?: string | null
+type GameData = Omit<NullableOptional<GameRecordData>, 'order' | 'metrics'> & {
     metrics?: Array<GameMetric> | null
 }
 
@@ -74,10 +57,7 @@ export interface GameStatsPage {
     games: Array<{ id: string; data: GameStatsDisplay }>
 }
 
-export type GamePeriod = {
-    period: string
-    periodKey: string
-    order: number
+export type GamePeriod = Pick<GameStatsRecordData, 'period' | 'periodKey' | 'order'> & {
     values: Array<GameValue>
     href?: string | null
 }

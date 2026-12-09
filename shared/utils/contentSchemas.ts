@@ -1,21 +1,25 @@
 import { z } from 'zod'
 
-import type { ArtImageReference, MediaReference } from '../types/content.js'
 import { gameColorPattern, gameSlugPattern } from './games.js'
 import { socialSlug } from './socials.js'
 
 export const leaseSessionSchema = z.string().regex(/^[a-zA-Z0-9_-]{8,128}$/)
 
-export const mediaReferenceSchema: z.ZodType<MediaReference> = z.object({
+export const entrySlugPattern = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/u
+
+export const entrySlugSchema = z
+    .string()
+    .min(1)
+    .max(100)
+    .regex(entrySlugPattern, 'Use lowercase letters, digits, hyphens, or underscores.')
+
+export const mediaReferenceSchema = z.object({
     pathname: z.string().min(1),
     contentType: z.string().optional(),
     size: z.number().nonnegative().optional(),
 })
 
-export const artImageSchema: z.ZodType<ArtImageReference> = z.object({
-    pathname: z.string().min(1),
-    contentType: z.string().optional(),
-    size: z.number().nonnegative().optional(),
+export const artImageSchema = mediaReferenceSchema.extend({
     depth: mediaReferenceSchema.optional(),
 })
 
@@ -23,14 +27,14 @@ export const postSeoSchema = z.object({
     title: z.string().optional(),
     description: z.string().optional(),
     image: mediaReferenceSchema.optional(),
-    canonical: z.string().optional(),
+    canonical: z.httpUrl().optional(),
     noindex: z.boolean().optional(),
 })
 
 export const postFieldsSchema = z.object({
     title: z.string().min(1),
     plainTitle: z.string().default(''),
-    slug: z.string().min(1),
+    slug: entrySlugSchema,
     generateSlugOnPublish: z.literal(true).optional(),
     cover: mediaReferenceSchema.optional(),
     tags: z.array(z.string()).default([]),
@@ -43,7 +47,7 @@ export const postFieldsSchema = z.object({
 
 export const workFieldsSchema = z.object({
     title: z.string().min(1),
-    slug: z.string().min(1),
+    slug: entrySlugSchema,
     image: mediaReferenceSchema.optional(),
     description: z.string().optional(),
     category: z.string().optional(),
@@ -57,7 +61,7 @@ export const workFieldsSchema = z.object({
 
 export const artFieldsSchema = z.object({
     title: z.string().min(1),
-    slug: z.string().min(1),
+    slug: entrySlugSchema,
     images: z.array(artImageSchema).min(1),
     description: z.string().optional(),
     href: z.httpUrl().optional(),
