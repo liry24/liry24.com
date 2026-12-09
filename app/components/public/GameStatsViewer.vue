@@ -389,7 +389,7 @@ const copyShareLink = () => {
                             color="neutral"
                         />
                         <NuxtLink
-                            :to="`https://www.igdb.com/games/${game.slug}`"
+                            :to="`https://www.igdb.com/games/${encodeURIComponent(game.slug)}`"
                             target="_blank"
                             rel="noopener"
                             class="text-muted hover:text-highlighted text-xs transition-colors"

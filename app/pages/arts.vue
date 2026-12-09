@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { LazyArtViewer } from '#components'
 
-const route = useRoute()
 const overlay = useOverlay()
 
-const { data } = await usePortfolioData('arts')
+const { data, error } = await usePortfolioData('arts')
+if (error.value) throw error.value
 
 const modalArtViewer = overlay.create(LazyArtViewer)
 
@@ -39,10 +39,12 @@ useResizeObserver(
     { box: 'border-box' },
 )
 
-onMounted(() => {
-    const slug = typeof route.query.open === 'string' ? route.query.open : undefined
-    const matched = slug ? data.value?.find((entry) => entry.data.slug === slug) : undefined
-    if (matched) modalArtViewer.open({ item: matched })
+useQueryOpenModal({
+    param: 'open',
+    resolve: (slug) => data.value.find((entry) => entry.data.slug === slug),
+    open: async (matched) => {
+        await modalArtViewer.open({ item: matched })
+    },
 })
 
 useSeoMeta({ title: 'Arts', description: 'A collection of artworks by Liry24.' })
@@ -70,6 +72,7 @@ defineOgImage('Public.takumi', { title: 'Arts' })
                 @click="modalArtViewer.open({ item })"
             >
                 <NuxtImg
+                    v-if="item.data.images[0]"
                     :src="mediaUrl(item.data.images[0])"
                     :alt="item.data.title"
                     :width="520"

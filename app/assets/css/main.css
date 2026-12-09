@@ -66,12 +66,19 @@
     --ui-text-inverted: var(--ui-color-neutral-900);
 }
 
-:where(h1, h2, h3, h4, h5, h6, section) {
-    scroll-margin-top: calc(var(--ui-header-height) + 0.5rem);
-}
+@layer base {
+    :where(h1, h2, h3, h4, h5, h6, section) {
+        scroll-margin-top: calc(var(--ui-header-height) + 0.5rem);
+    }
 
-html {
-    @apply scroll-smooth;
-    scrollbar-width: thin;
-    scrollbar-color: var(--ui-bg-accented) var(--ui-bg);
+    html {
+        scrollbar-width: thin;
+        scrollbar-color: var(--ui-bg-accented) var(--ui-bg);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        html {
+            scroll-behavior: smooth;
+        }
+    }
 }

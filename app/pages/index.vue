@@ -11,8 +11,9 @@ const overlay = useOverlay()
 const modalStacks = overlay.create(LazyStacksModal)
 const modalGameStats = overlay.create(LazyGameStatsViewer)
 
-const { arts, socials, careers, skills, posts, statGames, findStatGameBySlug } =
+const { error, arts, socials, careers, skills, posts, statGames, findStatGameBySlug } =
     await useHomePortfolio()
+if (error.value) throw error.value
 
 // Read once like an initial state: the post-card view transition already animates this section.
 const animatePostsEntrance = !route.meta.viewTransition
@@ -22,10 +23,12 @@ const secondaryProjects = [app.urls.presocial, app.urls.polarbearlab, app.urls.l
 
 useKeyCommand(modalStacks.open)
 
-onMounted(() => {
-    const slug = typeof route.query.game === 'string' ? route.query.game : undefined
-    const matched = findStatGameBySlug(slug)
-    if (matched) modalGameStats.open({ game: matched.data, periods: matched.periods })
+useQueryOpenModal({
+    param: 'game',
+    resolve: (slug) => findStatGameBySlug(slug),
+    open: async (matched) => {
+        await modalGameStats.open({ game: matched.data, periods: matched.periods })
+    },
 })
 
 useHead({ titleTemplate: null })

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+definePageMeta({
+    key: (route) => ('slug' in route.params ? String(route.params.slug ?? '') : route.path),
+})
+
 const route = useRoute()
 const location = useBrowserLocation()
 const { isSupported: isShareSupported, share } = useShare(() => ({
@@ -6,6 +10,20 @@ const { isSupported: isShareSupported, share } = useShare(() => ({
     url: location.value.href,
 }))
 const { isSupported: isCopySupported, copy, copied } = useClipboard()
+
+const sharePost = async () => {
+    try {
+        await share()
+    } catch (error_) {
+        if (
+            error_ &&
+            typeof error_ === 'object' &&
+            'name' in error_ &&
+            error_.name === 'AbortError'
+        )
+            return
+    }
+}
 
 const slugParam = computed(() => String(route.params.slug ?? ''))
 const { data: post, error } = await useFetch<PostDetailResponse>(
@@ -39,10 +57,10 @@ defineOgImage('Post.takumi', {
 if (post.value?.url && post.value.url !== route.path)
     await navigateTo(post.value.url, { redirectCode: 301 })
 
-const siteOrigin = String(useRuntimeConfig().public.siteUrl || useRequestURL().origin).replace(
-    /\/+$/,
-    '',
-)
+const siteConfig = useSiteConfig()
+const siteOrigin = String(
+    siteConfig.url || useRuntimeConfig().public.siteUrl || useRequestURL().origin,
+).replace(/\/+$/, '')
 const seoTitle = computed(
     () => data.value?.seo?.title?.trim() || data.value?.plainTitle || data.value?.title || 'Post',
 )
@@ -69,6 +87,16 @@ useSeoMeta({
     articlePublishedTime: () => data.value?.date ?? undefined,
     articleModifiedTime: () => post.value?.updatedAt ?? undefined,
 })
+
+useSchemaOrg([
+    defineArticle({
+        headline: () => seoTitle.value,
+        description: () => seoDescription.value,
+        image: () => mediaUrl(data.value?.cover),
+        datePublished: () => data.value?.date ?? undefined,
+        dateModified: () => post.value?.updatedAt ?? undefined,
+    }),
+])
 
 useHead({
     link: () => (canonicalUrl.value ? [{ rel: 'canonical', href: canonicalUrl.value }] : []),
@@ -106,7 +134,7 @@ useHead({
                                 icon="mingcute:share-2-fill"
                                 variant="ghost"
                                 size="sm"
-                                @click="share()"
+                                @click="sharePost"
                             />
                         </UTooltip>
                         <UTooltip v-if="isCopySupported && location.href" text="Copy post URL">
