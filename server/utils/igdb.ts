@@ -44,6 +44,7 @@ function throwIgdbError(error: unknown): never {
 
 export async function queryIgdbWithSource(
     query: IgdbQuery,
+    options?: { signal?: AbortSignal },
 ): Promise<{ games: Array<GameSearchResult>; source: GameSearchSource }> {
     // Without Twitch credentials, fixture data answers only under `nuxt dev` and synthetic tests.
     // Deployments return IGDB_CONFIG_MISSING instead.
@@ -56,23 +57,32 @@ export async function queryIgdbWithSource(
     if ('ids' in query && query.ids.length === 0) return { games: [], source }
     if ('slugs' in query && query.slugs.length === 0) return { games: [], source }
 
+    const requestOptions = options?.signal ? { signal: options.signal } : undefined
     const games = useIgdbQuery('games', igdbOptions)
         .fields('id', 'slug', 'name', 'cover.image_id')
         .cache({ maxAge: 3600, staleIfError: 86_400 })
     const [error, rows] =
         'id' in query
-            ? await games.where((game) => eq(game.id, query.id)).limit(1)
+            ? await games
+                  .where((game) => eq(game.id, query.id))
+                  .limit(1)
+                  .execute(requestOptions)
             : 'ids' in query
               ? await games
                     .where((game) => inArray(game.id, [...query.ids]))
                     .limit(Math.min(query.ids.length, 500))
+                    .execute(requestOptions)
               : 'slug' in query
-                ? await games.where((game) => eq(game.slug, query.slug)).limit(1)
+                ? await games
+                      .where((game) => eq(game.slug, query.slug))
+                      .limit(1)
+                      .execute(requestOptions)
                 : 'slugs' in query
                   ? await games
                         .where((game) => inArray(game.slug, [...query.slugs]))
                         .limit(Math.min(query.slugs.length, 500))
-                  : await games.search(query.search).limit(10)
+                        .execute(requestOptions)
+                  : await games.search(query.search).limit(10).execute(requestOptions)
 
     if (error) throwIgdbError(error)
 

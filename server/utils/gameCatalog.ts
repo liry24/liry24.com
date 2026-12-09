@@ -22,6 +22,34 @@ export function gameCatalog() {
                 (a, b) => (a.data.order ?? 0) - (b.data.order ?? 0) || a.id.localeCompare(b.id),
             )
         },
+        async search(query: string | undefined, limit: number) {
+            const normalized = query?.trim().toLowerCase()
+            const escaped = normalized
+                ? `%${normalized
+                      .replaceAll('\\', String.raw`\\`)
+                      .replaceAll('%', String.raw`\%`)
+                      .replaceAll('_', String.raw`\_`)}%`
+                : undefined
+            const orderClause = sql`coalesce(cast(json_extract(${table.data}, '$.order') AS integer), 0)`
+            const rows = escaped
+                ? await db
+                      .select(selection)
+                      .from(table)
+                      .where(
+                          sql`lower(coalesce(json_extract(${table.data}, '$.name'), '')) LIKE ${escaped} ESCAPE '\' OR lower(${table.slug}) LIKE ${escaped} ESCAPE '\'`,
+                      )
+                      .orderBy(orderClause, table.id)
+                      .limit(limit + 1)
+                : await db
+                      .select(selection)
+                      .from(table)
+                      .orderBy(orderClause, table.id)
+                      .limit(limit + 1)
+            return {
+                items: rows.slice(0, limit),
+                hasMore: rows.length > limit,
+            }
+        },
         async revision(): Promise<string> {
             const row = await db.get<{ rev: string }>(sql`
                 SELECT count(*) || ':' || coalesce(sum(${table.igdbId}), 0) || ':' || coalesce(sum(${table.version}), 0) AS rev

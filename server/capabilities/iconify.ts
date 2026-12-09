@@ -1,5 +1,35 @@
+import { log } from 'evlog'
 import { defineCapability } from 'vite-hub/agent'
 import { z } from 'zod'
+
+import { searchIconify } from '../../shared/utils/iconify.js'
+
+const iconifyCacheTtlMs = 5 * 60_000
+const iconifyCacheMaxEntries = 128
+const iconifyCache = new Map<string, { icons: Array<string>; expiresAt: number }>()
+
+function readCachedIcons(key: string): Array<string> | undefined {
+    const entry = iconifyCache.get(key)
+    if (!entry) return undefined
+    if (entry.expiresAt <= Date.now()) {
+        iconifyCache.delete(key)
+        return undefined
+    }
+    return entry.icons
+}
+
+function writeCachedIcons(key: string, icons: Array<string>) {
+    if (iconifyCache.has(key)) iconifyCache.delete(key)
+    else if (iconifyCache.size >= iconifyCacheMaxEntries) {
+        const oldestKey = iconifyCache.keys().next().value
+        if (oldestKey !== undefined) iconifyCache.delete(oldestKey)
+    }
+    iconifyCache.set(key, { icons, expiresAt: Date.now() + iconifyCacheTtlMs })
+}
+
+export function clearIconifyCapabilityCache() {
+    iconifyCache.clear()
+}
 
 const searchInput = z.object({
     query: z.string().trim().min(2).max(80).describe('A short English keyword or brand name.'),
@@ -25,15 +55,30 @@ export const iconify = defineCapability({
                     abortSignal?: AbortSignal
                 },
             ) {
+                const normalizedQuery = query.toLowerCase()
+                const cacheKey = `${prefix ?? ''}\0${normalizedQuery}`
+                const cached = readCachedIcons(cacheKey)
+                if (cached) return { icons: cached }
+
                 const timeout = AbortSignal.timeout(4000)
                 const signal = context?.abortSignal
                     ? AbortSignal.any([context.abortSignal, timeout])
                     : timeout
                 try {
-                    const icons = await searchIconify(query.toLowerCase(), signal, prefix)
-                    return { icons: icons.slice(0, 12) }
-                } catch {
+                    const icons = (await searchIconify(normalizedQuery, signal, prefix, 16)).slice(
+                        0,
+                        12,
+                    )
+                    writeCachedIcons(cacheKey, icons)
+                    return { icons }
+                } catch (error) {
                     context?.abortSignal?.throwIfAborted()
+                    log.warn({
+                        event: 'assistant.iconify.search_failed',
+                        query: normalizedQuery,
+                        prefix,
+                        error,
+                    })
                     return { error: 'Iconify search is temporarily unavailable.' }
                 }
             },

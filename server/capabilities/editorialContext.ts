@@ -17,11 +17,27 @@ const searchIgdbInput = z.object({
 
 const uploadedMediaInput = z.object({
     prefix: z
-        .enum(['posts/', 'works/', 'arts/', 'games/', 'uploads/'])
+        .enum(['posts/', 'works/', 'art-depths/', 'games/', 'uploads/'])
         .optional()
-        .describe('Optional media folder prefix.'),
+        .describe('Optional media folder prefix. Omit to list root art images and all folders.'),
     limit: z.number().int().min(1).max(50).optional().describe('Maximum media items to return.'),
 })
+
+function isInternalMediaPath(pathname: string): boolean {
+    return (
+        pathname.startsWith('_vitehub/') ||
+        pathname.startsWith('.vitehub/') ||
+        pathname === '.keep' ||
+        pathname.endsWith('/.keep')
+    )
+}
+
+function errorStatus(error: unknown): number | undefined {
+    if (!error || typeof error !== 'object') return undefined
+    if ('status' in error && typeof error.status === 'number') return error.status
+    if ('statusCode' in error && typeof error.statusCode === 'number') return error.statusCode
+    return undefined
+}
 
 export const editorialContext = defineCapability({
     id: 'editorial-context',
@@ -34,24 +50,21 @@ export const editorialContext = defineCapability({
                 'List games already saved in the site catalog so posts and stats can reference existing slugs.',
             inputSchema: savedGamesInput,
             async execute({ query, limit }: z.infer<typeof savedGamesInput>) {
-                const games = await gameCatalog().list()
-                const normalized = query?.toLowerCase()
-                const filtered = normalized
-                    ? games.filter(
-                          (game) =>
-                              game.data.name.toLowerCase().includes(normalized) ||
-                              game.data.slug.toLowerCase().includes(normalized),
-                      )
-                    : games
-                return {
-                    games: filtered.slice(0, limit ?? 20).map((game) => ({
-                        id: game.id,
-                        igdbId: game.data.igdbId,
-                        slug: game.data.slug,
-                        name: game.data.name,
-                        hasIcon: Boolean(game.data.icon),
-                        hasCover: Boolean(game.data.cover),
-                    })),
+                try {
+                    const { items, hasMore } = await gameCatalog().search(query, limit ?? 20)
+                    return {
+                        games: items.map((game) => ({
+                            id: game.id,
+                            igdbId: game.data.igdbId,
+                            slug: game.data.slug,
+                            name: game.data.name,
+                            hasIcon: Boolean(game.data.icon),
+                            hasCover: Boolean(game.data.cover),
+                        })),
+                        hasMore,
+                    }
+                } catch {
+                    return { error: 'Could not list saved games.' }
                 }
             },
         },
@@ -66,15 +79,22 @@ export const editorialContext = defineCapability({
                 context?: { abortSignal?: AbortSignal },
             ) {
                 try {
-                    const result = await queryIgdbWithSource({ search: query })
+                    const result = await queryIgdbWithSource(
+                        { search: query },
+                        { signal: context?.abortSignal },
+                    )
                     context?.abortSignal?.throwIfAborted()
                     return {
                         source: result.source,
                         games: result.games.slice(0, 10),
                     }
-                } catch {
+                } catch (error) {
                     context?.abortSignal?.throwIfAborted()
-                    return { error: 'IGDB search is unavailable.' }
+                    return errorStatus(error) === 503
+                        ? {
+                              error: 'IGDB search is not configured. Use listSavedGames for saved games.',
+                          }
+                        : { error: 'IGDB search is temporarily unavailable.' }
                 }
             },
         },
@@ -86,28 +106,48 @@ export const editorialContext = defineCapability({
             inputSchema: uploadedMediaInput,
             async execute({ prefix, limit }: z.infer<typeof uploadedMediaInput>) {
                 const resolvedLimit = limit ?? 20
-                const [listError, result] = await blob.media.list(
-                    prefix
-                        ? { prefix, folded: false, limit: resolvedLimit }
-                        : { folded: false, limit: resolvedLimit },
-                )
-                if (listError || !result) return { error: 'Could not list uploaded media.' }
+                const pageLimit = Math.min(100, Math.max(resolvedLimit * 2, 40))
+                const collected: Array<{
+                    pathname: string
+                    contentType: string
+                    size: number
+                    width?: number
+                    height?: number
+                    alt?: string
+                }> = []
 
-                return {
-                    items: result.items
-                        .filter(
-                            (item) =>
-                                !item.pathname.startsWith('_vitehub/') &&
-                                !item.pathname.startsWith('.vitehub/'),
-                        )
-                        .map((item) => ({
+                let cursor: string | undefined
+                let hasMore = false
+                for (let page = 0; page < 10 && collected.length < resolvedLimit; page += 1) {
+                    const [listError, result] = await blob.media.list({
+                        folded: false,
+                        limit: pageLimit,
+                        prefix,
+                        cursor,
+                    })
+                    if (listError || !result) return { error: 'Could not list uploaded media.' }
+
+                    for (const item of result.items) {
+                        if (isInternalMediaPath(item.pathname)) continue
+                        collected.push({
                             pathname: item.pathname,
                             contentType: item.contentType,
                             size: item.size,
                             width: item.width,
                             height: item.height,
                             alt: item.alt,
-                        })),
+                        })
+                        if (collected.length > resolvedLimit) break
+                    }
+
+                    hasMore = Boolean(result.hasMore)
+                    cursor = result.cursor
+                    if (!hasMore || !cursor) break
+                }
+
+                return {
+                    items: collected.slice(0, resolvedLimit),
+                    hasMore: collected.length > resolvedLimit || hasMore,
                 }
             },
         },
