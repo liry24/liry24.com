@@ -52,6 +52,11 @@ const bulkDepthLabel = computed(() =>
         : `Generate depth maps (${missingDepthArts.value.length})`,
 )
 
+let unmounted = false
+onBeforeUnmount(() => {
+    unmounted = true
+})
+
 const generateMissingDepths = async () => {
     if (model !== 'arts' || bulkGenerating.value || pending.value) return
     const targets = [...missingDepthArts.value]
@@ -62,12 +67,14 @@ const generateMissingDepths = async () => {
     let failed = 0
     try {
         for (const [index, item] of targets.entries()) {
+            if (unmounted) break
             bulkProgress.value = { current: index + 1, total: targets.length }
             if (!('images' in item.data)) continue
             const primary = item.data.images[0]
             if (!primary || primary.depth) continue
 
             const depth = await generateAndUploadFromMedia(primary)
+            if (unmounted) break
             if (!depth) {
                 failed++
                 continue
@@ -77,20 +84,38 @@ const generateMissingDepths = async () => {
                 { ...primary, depth },
                 ...item.data.images.slice(1),
             ]
-            const [formError] = await submitForm('art', {
-                id: item.id,
-                data: { ...item.data, images: updatedImages },
-            })
+            let savedResponse: Response | undefined
+            const [formError] = await submitForm(
+                'art',
+                {
+                    id: item.id,
+                    data: { ...item.data, images: updatedImages },
+                },
+                {
+                    fetch: async (input, init) => {
+                        const response = await fetch(input, init)
+                        if (response.ok) savedResponse = response.clone()
+                        return response
+                    },
+                },
+            )
+            if (unmounted) break
             if (formError) {
                 failed++
                 continue
             }
 
             if (item.status?.state === 'published') {
+                const body = (await savedResponse?.json().catch(() => undefined)) as
+                    | { digest?: unknown }
+                    | undefined
+                const digest = typeof body?.digest === 'string' ? body.digest : undefined
                 try {
                     await $fetch('/api/admin/content/publish', {
                         method: 'POST',
-                        body: { action: 'publish', collection: 'arts', id: item.id },
+                        body: digest
+                            ? { action: 'publish', collection: 'arts', id: item.id, digest }
+                            : { action: 'publish', collection: 'arts', id: item.id },
                     })
                 } catch {
                     failed++
@@ -99,6 +124,7 @@ const generateMissingDepths = async () => {
             }
             generated++
         }
+        if (unmounted) return
 
         await refresh()
         if (generated > 0) {

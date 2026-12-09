@@ -42,7 +42,7 @@ let hydratingEntry = false
 watch(open, (value) => {
     if (value) {
         hydratingEntry = true
-        data.value = { ...(props.item?.data ?? props.initialData) }
+        data.value = structuredClone(toRaw(props.item?.data ?? props.initialData ?? {}))
         manualSlug.value = false
         if (props.model === 'works') data.value.style ??= 'small'
         errors.value = {}

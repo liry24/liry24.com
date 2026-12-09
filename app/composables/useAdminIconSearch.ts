@@ -1,41 +1,65 @@
 import type { Predictor } from 'gpu-icons-search'
 
+const PREDICTOR_IDLE_MS = 60_000
+
+let sharedPredictor: Promise<Predictor> | undefined
+let sharedIdleTimer: ReturnType<typeof setTimeout> | undefined
+let activeOpenPickers = 0
+
+function disposeSharedPredictor() {
+    if (activeOpenPickers > 0) return
+    void sharedPredictor?.then(
+        (model) => model.dispose(),
+        () => {},
+    )
+    sharedPredictor = undefined
+}
+
+function scheduleSharedDispose() {
+    if (sharedIdleTimer) clearTimeout(sharedIdleTimer)
+    sharedIdleTimer = setTimeout(disposeSharedPredictor, PREDICTOR_IDLE_MS)
+}
+
+function cacheSharedPredictor(pending: Promise<Predictor>) {
+    sharedPredictor = pending
+    void pending.catch(() => {
+        if (sharedPredictor === pending) sharedPredictor = undefined
+    })
+    return pending
+}
+
 export function useAdminIconSearch(isOpen: () => boolean) {
     let session = 0
-    let predictor: Promise<Predictor> | undefined
-    let idleTimer: ReturnType<typeof setTimeout> | undefined
+    let wasOpen = false
 
-    function disposePredictor() {
-        void predictor?.then(
-            (model) => model.dispose(),
-            () => {},
-        )
-        predictor = undefined
-    }
     watch(
         isOpen,
         (open) => {
-            clearTimeout(idleTimer)
-            if (!open) {
+            if (open === wasOpen) return
+            wasOpen = open
+            if (open) {
+                activeOpenPickers += 1
+                if (sharedIdleTimer) {
+                    clearTimeout(sharedIdleTimer)
+                    sharedIdleTimer = undefined
+                }
+            } else {
                 session++
-                idleTimer = setTimeout(disposePredictor, 60_000)
+                activeOpenPickers = Math.max(0, activeOpenPickers - 1)
+                if (activeOpenPickers === 0) scheduleSharedDispose()
             }
         },
-        { flush: 'sync' },
+        { flush: 'sync', immediate: true },
     )
+
     onScopeDispose(() => {
         session++
-        clearTimeout(idleTimer)
-        disposePredictor()
+        if (wasOpen) {
+            wasOpen = false
+            activeOpenPickers = Math.max(0, activeOpenPickers - 1)
+            if (activeOpenPickers === 0) scheduleSharedDispose()
+        }
     })
-
-    function cachePredictor(pending: Promise<Predictor>) {
-        predictor = pending
-        void pending.catch(() => {
-            if (predictor === pending) predictor = undefined
-        })
-        return pending
-    }
 
     async function predict(query: string, signal: AbortSignal) {
         const active = session
@@ -44,8 +68,8 @@ export function useAdminIconSearch(isOpen: () => boolean) {
             signal.throwIfAborted()
             if (active !== session) return []
             const pending =
-                predictor ??
-                cachePredictor(
+                sharedPredictor ??
+                cacheSharedPredictor(
                     isSupported()
                         ? createPredictor({ backend: 'webgpu' }).catch(() =>
                               createPredictor({ backend: 'cpu' }),
@@ -60,10 +84,10 @@ export function useAdminIconSearch(isOpen: () => boolean) {
             } catch (error) {
                 signal.throwIfAborted()
                 if (active !== session || model.backend !== 'webgpu') throw error
-                let fallbackPromise = predictor
-                if (predictor === pending) {
+                let fallbackPromise = sharedPredictor
+                if (sharedPredictor === pending) {
                     model.dispose()
-                    fallbackPromise = cachePredictor(createPredictor({ backend: 'cpu' }))
+                    fallbackPromise = cacheSharedPredictor(createPredictor({ backend: 'cpu' }))
                 }
                 const fallback = await fallbackPromise
                 signal.throwIfAborted()
