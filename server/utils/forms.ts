@@ -1,8 +1,26 @@
 const documentIdPattern = /^[a-zA-Z0-9_-]{1,120}$/
 
-export async function authorizeAdminForm({ request }: { request: Request }): Promise<boolean> {
-    const session = await useAuth(request).api.getSession({ headers: request.headers })
-    return Boolean(session?.user && isAdminUser(session.user))
+export function authorizeAdminForm({ user }: { user?: { role?: unknown } | null }): boolean {
+    return isAdminUser(user)
+}
+
+export const adminFormOptions = {
+    authorize: authorizeAdminForm,
+    honeypot: false,
+    rateLimit: false,
+    maxBytes: 262_144,
+} as const
+
+export function adminFormSubmit<TSubmission>(
+    handler: (submission: TSubmission) => Promise<Response>,
+) {
+    return async (submission: TSubmission): Promise<Response> => {
+        try {
+            return await handler(submission)
+        } catch (error) {
+            return handleFormDomainError(error)
+        }
+    }
 }
 
 export function validateDocumentId(raw: string): string {

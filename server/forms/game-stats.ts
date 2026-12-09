@@ -19,41 +19,22 @@ const gameStatsFormSchema = z.object({
 })
 
 export default defineForm({
-    schema: gameStatsFormSchema,
-    authorize: authorizeAdminForm,
-    honeypot: false,
-    rateLimit: false,
+    ...adminFormOptions,
     store: false,
-    maxBytes: 262_144,
-    onSubmit: async (submission) => {
-        try {
-            const { id, leaseSession, data, gameConfig } = submission.data
-            if (!gameConfig) {
-                const gameId = data.game?.trim()
-                if (!gameId) throw createError({ status: 400, statusText: 'Choose a valid game.' })
+    schema: gameStatsFormSchema,
+    onSubmit: adminFormSubmit(async ({ data: { id, leaseSession, data, gameConfig } }) => {
+        let resolvedGameId: string
+        let nextGameData: GameRecordData | undefined
+        let existing: GameCatalogItem | undefined
+        let remoteGame: GameSearchResult | undefined
+        let updatedExistingGame = false
 
-                const saved = await saveEntryDraft(content.collection('gameStats'), {
-                    id,
-                    data,
-                    key: 'periodKey',
-                    session: leaseSession,
-                    fields: (periodKey, order) => ({ ...data, game: gameId, periodKey, order }),
-                    label: data.period,
-                    idPrefix: `${gameId}-`,
-                    sameScope: (entry) => entry.game === gameId,
-                    validate: (docId, entry) => validateGameStatsSave({ id: docId, data: entry }),
-                })
-                return Response.json({ id: saved.id }, { status: 201 })
-            }
+        const games = gameCatalog()
 
-            const games = gameCatalog()
-            const existing = await games.byIgdbId(gameConfig.igdbId)
+        if (gameConfig) {
+            existing = await games.byIgdbId(gameConfig.igdbId)
             if (existing && data.game && data.game !== existing.id)
                 throw createError({ status: 400, statusText: 'Game identity does not match.' })
-
-            let resolvedGameId: string
-            let nextGameData: GameRecordData
-            let remoteGame: GameSearchResult | undefined
 
             if (existing) {
                 resolvedGameId = existing.id
@@ -86,64 +67,82 @@ export default defineForm({
                 previousMetrics: existing?.data.metrics,
                 ignoreDraftStatId: id?.trim() || undefined,
             })
+        } else {
+            const gameId = data.game?.trim()
+            if (!gameId) throw createError({ status: 400, statusText: 'Choose a valid game.' })
+            resolvedGameId = gameId
+        }
 
-            const saved = await saveEntryDraft(content.collection('gameStats'), {
-                id,
-                data,
-                key: 'periodKey',
-                session: leaseSession,
-                fields: (periodKey, order) => ({
-                    ...data,
-                    game: resolvedGameId,
-                    periodKey,
-                    order,
+        const saved = await saveEntryDraft(content.collection('gameStats'), {
+            id,
+            data,
+            key: 'periodKey',
+            session: leaseSession,
+            fields: (periodKey, order) => ({
+                ...data,
+                game: resolvedGameId,
+                periodKey,
+                order,
+            }),
+            label: data.period,
+            idPrefix: `${resolvedGameId}-`,
+            sameScope: (entry) => entry.game === resolvedGameId,
+            conflictMessage: 'A stat period with this game and periodKey already exists.',
+            validate: async (docId, entry, _previous, getEntries) =>
+                await validateGameStatsSave({
+                    id: docId,
+                    data: entry,
+                    game: nextGameData,
+                    existing: await getEntries(),
                 }),
-                label: data.period,
-                idPrefix: `${resolvedGameId}-`,
-                sameScope: (entry) => entry.game === resolvedGameId,
-                validate: (docId, entry) =>
-                    validateGameStatsSave({ id: docId, data: entry, game: nextGameData }),
-                async beforeSave() {
-                    if (existing) {
-                        if (!hasGameConfigDiff(existing.data, nextGameData)) return
+            async beforeSave() {
+                if (!gameConfig || !nextGameData) return
 
-                        if (!(await games.update(existing.id, existing.data, nextGameData))) {
-                            throw createError({
-                                status: 409,
-                                statusText: 'The game changed. Reload and try again.',
-                            })
-                        }
-                        return
+                if (existing) {
+                    if (!hasGameConfigDiff(existing.data, nextGameData)) return
+
+                    if (!(await games.update(existing.id, existing.data, nextGameData))) {
+                        throw createError({
+                            status: 409,
+                            statusText: 'The game changed. Reload and try again.',
+                        })
                     }
-                    if (!remoteGame)
-                        throw createError({ status: 404, statusText: 'Game not found in IGDB' })
+                    updatedExistingGame = true
+                    return
+                }
+                if (!remoteGame)
+                    throw createError({ status: 404, statusText: 'Game not found in IGDB' })
 
-                    const inserted = await insertCatalogGame(remoteGame, {
+                const inserted = await insertCatalogGame(remoteGame, {
+                    primaryMetric: nextGameData.primaryMetric,
+                    metrics: nextGameData.metrics,
+                })
+                if (hasGameConfigDiff(inserted.data, nextGameData)) {
+                    const merged: GameRecordData = {
+                        ...inserted.data,
                         primaryMetric: nextGameData.primaryMetric,
                         metrics: nextGameData.metrics,
-                    })
-                    if (hasGameConfigDiff(inserted.data, nextGameData)) {
-                        const merged: GameRecordData = {
-                            ...inserted.data,
-                            primaryMetric: nextGameData.primaryMetric,
-                            metrics: nextGameData.metrics,
-                        }
-                        if (
-                            inserted.data.metrics.length > 0 ||
-                            !(await games.update(inserted.id, inserted.data, merged))
-                        ) {
-                            throw createError({
-                                status: 409,
-                                statusText: 'The game changed. Reload and try again.',
-                            })
-                        }
                     }
-                },
-            })
+                    if (
+                        inserted.data.metrics.length > 0 ||
+                        !(await games.update(inserted.id, inserted.data, merged))
+                    ) {
+                        throw createError({
+                            status: 409,
+                            statusText: 'The game changed. Reload and try again.',
+                        })
+                    }
+                }
+            },
+            async onSaveError() {
+                if (updatedExistingGame && existing && nextGameData)
+                    await games.update(existing.id, nextGameData, existing.data).catch(() => {})
+            },
+        })
 
-            return Response.json({ id: saved.id, gameId: resolvedGameId }, { status: 201 })
-        } catch (error) {
-            return handleFormDomainError(error)
-        }
-    },
+        return Response.json(
+            gameConfig ? { id: saved.id, gameId: resolvedGameId } : { id: saved.id },
+            { status: 201 },
+        )
+    }),
 })

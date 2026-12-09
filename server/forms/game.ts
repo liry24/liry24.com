@@ -7,33 +7,26 @@ const gameFormSchema = z.object({
 })
 
 export default defineForm({
-    schema: gameFormSchema,
-    authorize: authorizeAdminForm,
-    honeypot: false,
-    rateLimit: false,
+    ...adminFormOptions,
     store: false,
-    maxBytes: 262_144,
-    onSubmit: async (submission) => {
-        try {
-            const { id } = submission.data
-            const games = gameCatalog()
-            const existing = await games.get(id)
-            if (!existing) throw createError({ status: 404, statusText: 'Game not found.' })
+    schema: gameFormSchema,
+    onSubmit: adminFormSubmit(async ({ data: submission }) => {
+        const { id } = submission
+        const games = gameCatalog()
+        const existing = await games.get(id)
+        if (!existing) throw createError({ status: 404, statusText: 'Game not found.' })
 
-            const data = {
-                ...submission.data.data,
-                order: submission.data.data.order ?? existing.data.order ?? 0,
-            }
-            await validateGameSave({ id, data, previous: existing.data })
-            if (!(await games.update(id, existing.data, data))) {
-                throw createError({
-                    status: 409,
-                    statusText: 'The game changed. Reload and try again.',
-                })
-            }
-            return Response.json({ id })
-        } catch (error) {
-            return handleFormDomainError(error)
+        const data = {
+            ...submission.data,
+            order: submission.data.order ?? existing.data.order ?? 0,
         }
-    },
+        await validateGameSave({ id, data, previous: existing.data })
+        if (!(await games.update(id, existing.data, data))) {
+            throw createError({
+                status: 409,
+                statusText: 'The game changed. Reload and try again.',
+            })
+        }
+        return Response.json({ id })
+    }),
 })

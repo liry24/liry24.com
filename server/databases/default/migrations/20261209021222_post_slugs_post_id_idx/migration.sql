@@ -1,0 +1,1 @@
+CREATE INDEX `post_slugs_post_id_idx` ON `post_slugs` (`post_id`);

@@ -3,7 +3,12 @@ import type { ContentDocument } from 'vite-hub/content'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { postSlugs } from '../server/databases/default/schema'
-import { preparePostSlug } from '../server/utils/postSlug'
+import {
+    claimPostSlugs,
+    findPostSlugOwners,
+    preparePostSlug,
+    suffixPostSlug,
+} from '../server/utils/postSlug'
 import type { PostData } from '../shared/types/content'
 import { openTestDatabase } from './helpers/database'
 
@@ -99,4 +104,29 @@ test('never requests another suggestion for an already published post', async ()
         expect.objectContaining({ data: expect.objectContaining({ slug: 'stable_slug' }) }),
         { ifDigest: 'reviewed' },
     )
+})
+
+test('releases newly claimed slugs if saving the prepared draft fails', async () => {
+    suggestEntrySlug.mockResolvedValue('fresh-slug')
+    save.mockRejectedValueOnce(new Error('digest mismatch'))
+
+    await expect(preparePostSlug(draft('ephemeral'))).rejects.toThrow('digest mismatch')
+
+    const owners = await findPostSlugOwners(['ephemeral', 'fresh-slug'])
+    expect(owners.size).toBe(0)
+})
+
+test('stops retrying slug suffixes after the retry limit and releases partial claims', async () => {
+    const suggestion = 'crowded'
+    const occupiedSlugs = [suggestion]
+    for (let suffix = 2; suffix <= 51; suffix++)
+        occupiedSlugs.push(suffixPostSlug(suggestion, suffix))
+    await claimPostSlugs('other-post', ...occupiedSlugs)
+    suggestEntrySlug.mockResolvedValue(suggestion)
+
+    await expect(preparePostSlug(draft('blocked-post'))).rejects.toMatchObject({ status: 409 })
+
+    const owners = await findPostSlugOwners(['blocked-post', suggestion])
+    expect(owners.get('blocked-post')).toBeUndefined()
+    expect(owners.get(suggestion)).toBe('other-post')
 })

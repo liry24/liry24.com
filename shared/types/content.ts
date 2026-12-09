@@ -3,10 +3,12 @@ import type { z } from 'zod'
 
 import type {
     artFieldsSchema,
+    artImageSchema,
     careerFieldsSchema,
     contentCollectionNames,
     gameFieldsSchema,
     gameStatsFieldsSchema,
+    mediaReferenceSchema,
     postFieldsSchema,
     skillFieldsSchema,
     socialFieldsSchema,
@@ -14,15 +16,8 @@ import type {
 } from '../utils/contentSchemas.js'
 import type { GameMentionData, GameStatsPage } from './games.js'
 
-export interface MediaReference {
-    pathname: string
-    contentType?: string
-    size?: number
-}
-
-export interface ArtImageReference extends MediaReference {
-    depth?: MediaReference
-}
+export type MediaReference = z.infer<typeof mediaReferenceSchema>
+export type ArtImageReference = z.infer<typeof artImageSchema>
 
 export type ContentCollectionName = (typeof contentCollectionNames)[number]
 
@@ -37,15 +32,6 @@ export type GameRecordData = z.infer<typeof gameFieldsSchema>
 export type GameStatsRecordData = z.infer<typeof gameStatsFieldsSchema>
 export type SocialData = z.infer<typeof socialFieldsSchema>
 
-export type CollectionDocumentData =
-    | PostData
-    | WorkData
-    | ArtData
-    | CareerData
-    | SkillData
-    | GameStatsRecordData
-    | SocialData
-
 type PortfolioDataMap = {
     works: WorkData
     arts: ArtData
@@ -54,6 +40,8 @@ type PortfolioDataMap = {
     gameStats: GameStatsRecordData
     socials: SocialData
 }
+
+export type CollectionDocumentData = PostData | PortfolioDataMap[PortfolioCollectionName]
 
 export interface PortfolioItem<TName extends PortfolioCollectionName = PortfolioCollectionName> {
     id: string

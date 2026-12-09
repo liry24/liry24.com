@@ -24,10 +24,18 @@ interface AdminContentDocument {
     schedules: Array<ContentSchedule>
 }
 
+interface CollectionListOptions {
+    ref?: ContentRef
+    revision?: string
+    limit?: number
+    cursor?: string
+}
+
 interface ListableCollection<TData> {
-    list: (options?: { ref?: ContentRef; limit?: number; cursor?: string }) => Promise<{
+    list: (options?: CollectionListOptions) => Promise<{
         items: Array<CollectionDocumentItem<TData>>
         nextCursor: string | null
+        revision?: string | null
     }>
 }
 
@@ -61,49 +69,41 @@ export function appendOrder(items: Array<{ data: { order?: number } }>) {
 export async function listAllCollectionItems<TData>(
     collection: ListableCollection<TData>,
     ref: ContentRef = 'published',
+    revision?: string,
 ): Promise<Array<CollectionDocumentItem<TData>>> {
     const items: Array<CollectionDocumentItem<TData>> = []
     let cursor: string | undefined
+    let activeRevision = revision
     for (;;) {
-        const page = cursor
-            ? await collection.list({ ref, limit: 1000, cursor })
-            : await collection.list({ ref, limit: 1000 })
+        const options: CollectionListOptions = {
+            limit: 1000,
+        }
+        if (activeRevision) options.revision = activeRevision
+        else options.ref = ref
+        if (cursor) options.cursor = cursor
+
+        const page = await collection.list(options)
         for (const { id, url, updatedAt, data } of page.items)
             items.push({ id, url, updatedAt, data })
 
         if (!page.nextCursor || page.items.length === 0) return items
 
         cursor = page.nextCursor
+        if (!activeRevision && page.revision) activeRevision = page.revision
     }
 }
 
 export async function listCollectionByName(
     name: ContentCollectionName,
     ref: ContentRef,
+    revision?: string,
 ): Promise<Array<CollectionDocumentItem>> {
-    switch (name) {
-        case 'posts': {
-            return await listAllCollectionItems(content.collection('posts'), ref)
-        }
-        case 'works': {
-            return await listAllCollectionItems(content.collection('works'), ref)
-        }
-        case 'arts': {
-            return await listAllCollectionItems(content.collection('arts'), ref)
-        }
-        case 'careers': {
-            return await listAllCollectionItems(content.collection('careers'), ref)
-        }
-        case 'skills': {
-            return await listAllCollectionItems(content.collection('skills'), ref)
-        }
-        case 'gameStats': {
-            return await listAllCollectionItems(content.collection('gameStats'), ref)
-        }
-        case 'socials': {
-            return await listAllCollectionItems(content.collection('socials'), ref)
-        }
-    }
+    const col = content.collection(name)
+    return await listAllCollectionItems<CollectionDocumentData>(
+        { list: (options) => col.list(options) },
+        ref,
+        revision,
+    )
 }
 
 export async function listAdminCollection(name: ContentCollectionName): Promise<{

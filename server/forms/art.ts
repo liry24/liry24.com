@@ -10,26 +10,18 @@ const artFormSchema = z.object({
 })
 
 export default defineForm({
-    schema: artFormSchema,
-    authorize: authorizeAdminForm,
-    honeypot: false,
-    rateLimit: false,
+    ...adminFormOptions,
     store: false,
-    maxBytes: 262_144,
-    onSubmit: async (submission) => {
-        try {
-            const { id, leaseSession, data } = submission.data
-            const saved = await saveEntryDraft(content.collection('arts'), {
-                id,
-                data,
-                key: 'slug',
-                session: leaseSession,
-                fields: (slug, order) => ({ ...data, slug, order }),
-                label: data.title,
-            })
-            return Response.json({ id: saved.id }, { status: 201 })
-        } catch (error) {
-            return handleFormDomainError(error)
-        }
-    },
+    schema: artFormSchema,
+    onSubmit: adminFormSubmit(async ({ data: { id, leaseSession, data } }) => {
+        const saved = await saveEntryDraft(content.collection('arts'), {
+            id,
+            data,
+            key: 'slug',
+            session: leaseSession,
+            fields: (slug, order) => ({ ...data, slug, order }),
+            label: data.title,
+        })
+        return Response.json({ id: saved.id }, { status: 201 })
+    }),
 })

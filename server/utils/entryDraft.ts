@@ -1,11 +1,23 @@
 import type { ContentRef, ContentWriteOptions } from 'vite-hub/content'
 
 type EntryKey = 'slug' | 'periodKey'
+const maxKeySuffixAttempts = 50
+
+interface DraftEntry<Data> {
+    id: string
+    data: Data
+}
 
 interface DraftCollection<Data> {
-    list: (options?: { ref?: ContentRef; limit?: number; cursor?: string }) => Promise<{
-        items: Array<{ id: string; data: Data }>
+    list: (options?: {
+        ref?: ContentRef
+        revision?: string
+        limit?: number
+        cursor?: string
+    }) => Promise<{
+        items: Array<DraftEntry<Data>>
         nextCursor: string | null
+        revision?: string | null
     }>
     get: (id: string, options: { ref: 'draft' }) => Promise<{ data: Data; digest: string } | null>
     save: (
@@ -55,12 +67,26 @@ export async function saveEntryDraft<
         suffixGeneratedKey?: (base: string, suffix: number) => string
         sameScope?: (data: NoInfer<Data>) => boolean
         allowGeneratedKey?: (slug: string) => boolean
-        validate?: (id: string, data: NoInfer<Data>, previous?: NoInfer<Data>) => Promise<void>
+        conflictMessage?: string
+        validate?: (
+            id: string,
+            data: NoInfer<Data>,
+            previous: NoInfer<Data> | undefined,
+            getEntries: () => Promise<Array<DraftEntry<NoInfer<Data>>>>,
+        ) => Promise<void>
         beforeSave?: (id: string, data: NoInfer<Data>, previous?: NoInfer<Data>) => Promise<void>
+        onSaveError?: (error: unknown) => Promise<void>
     },
 ) {
     const { key, data } = options
     const manualKey = data[key]
+    const conflictMessage = options.conflictMessage ?? 'An entry with this slug already exists.'
+    let cachedEntries: Promise<Array<DraftEntry<Data>>> | undefined
+    const getEntries = () => {
+        cachedEntries ??= listAllCollectionItems(collection, 'draft')
+        return cachedEntries
+    }
+
     let id: string
     let slug: string
     let order: number
@@ -77,16 +103,29 @@ export async function saveEntryDraft<
 
         slug = currentKey
         digest = draft?.digest ?? null
-        order =
-            data.order ??
-            previous?.order ??
-            appendOrder(await listAllCollectionItems(collection, 'draft'))
+        if (!previous || slug !== previous[key]) {
+            const entries = await getEntries()
+            const duplicate = entries.some(
+                (entry) =>
+                    entry.id !== id &&
+                    (!options.sameScope || options.sameScope(entry.data)) &&
+                    entry.data[key] === slug,
+            )
+            if (duplicate) {
+                throw createError({
+                    status: 409,
+                    statusText: conflictMessage,
+                    message: conflictMessage,
+                })
+            }
+        }
+        order = data.order ?? previous?.order ?? appendOrder(await getEntries())
     } else {
         const base =
             manualKey ??
             options.generateKey?.(options.label) ??
             (await generateEntrySlug(options.label))
-        const entries = await listAllCollectionItems(collection, 'draft')
+        const entries = await getEntries()
         const ids = new Set(entries.map((entry) => entry.id))
         const keys = new Set<string>(
             entries
@@ -96,34 +135,55 @@ export async function saveEntryDraft<
         const makeId = (value: string) => {
             const prefix = options.idPrefix ?? ''
             return buildDocumentId(
-                (manualKey === undefined ? prefix.slice(0, 100 - value.length) : prefix) + value,
+                (manualKey === undefined
+                    ? prefix.slice(0, Math.max(0, 100 - value.length))
+                    : prefix) + value,
             )
         }
         slug = base
         id = makeId(slug)
         if (manualKey === undefined) {
-            for (
-                let suffix = 2;
-                ids.has(id) || keys.has(slug) || options.allowGeneratedKey?.(slug) === false;
-                suffix++
-            ) {
+            let found = !(
+                ids.has(id) ||
+                keys.has(slug) ||
+                options.allowGeneratedKey?.(slug) === false
+            )
+            for (let suffix = 2; !found && suffix <= maxKeySuffixAttempts + 1; suffix++) {
                 slug = options.suffixGeneratedKey?.(base, suffix) ?? `${base}_${suffix}`
                 id = makeId(slug)
+                found = !(
+                    ids.has(id) ||
+                    keys.has(slug) ||
+                    options.allowGeneratedKey?.(slug) === false
+                )
+            }
+            if (!found) {
+                throw createError({
+                    status: 409,
+                    statusText: conflictMessage,
+                    message: conflictMessage,
+                })
             }
         } else if (ids.has(id) || keys.has(slug)) {
             throw createError({
                 status: 409,
-                statusText: 'An entry with this slug already exists.',
+                statusText: conflictMessage,
+                message: conflictMessage,
             })
         }
         order = data.order ?? appendOrder(entries)
     }
 
     const fields = options.fields(slug, order, previous)
-    await options.validate?.(id, fields, previous)
+    await options.validate?.(id, fields, previous, getEntries)
     await options.beforeSave?.(id, fields, previous)
     const writeOptions: ContentWriteOptions = { ifDigest: digest }
     if (options.session) writeOptions.session = options.session
-    const saved = await collection.save(id, { data: fields, body: options.body }, writeOptions)
-    return { id, slug, digest: saved.digest }
+    try {
+        const saved = await collection.save(id, { data: fields, body: options.body }, writeOptions)
+        return { id, slug, digest: saved.digest }
+    } catch (error) {
+        await options.onSaveError?.(error)
+        throw error
+    }
 }

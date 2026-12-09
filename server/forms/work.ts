@@ -12,26 +12,18 @@ const workFormSchema = z.object({
 })
 
 export default defineForm({
-    schema: workFormSchema,
-    authorize: authorizeAdminForm,
-    honeypot: false,
-    rateLimit: false,
+    ...adminFormOptions,
     store: false,
-    maxBytes: 262_144,
-    onSubmit: async (submission) => {
-        try {
-            const { id, leaseSession, data } = submission.data
-            const saved = await saveEntryDraft(content.collection('works'), {
-                id,
-                data,
-                key: 'slug',
-                session: leaseSession,
-                fields: (slug, order) => ({ ...data, slug, order }),
-                label: data.title,
-            })
-            return Response.json({ id: saved.id }, { status: 201 })
-        } catch (error) {
-            return handleFormDomainError(error)
-        }
-    },
+    schema: workFormSchema,
+    onSubmit: adminFormSubmit(async ({ data: { id, leaseSession, data } }) => {
+        const saved = await saveEntryDraft(content.collection('works'), {
+            id,
+            data,
+            key: 'slug',
+            session: leaseSession,
+            fields: (slug, order) => ({ ...data, slug, order }),
+            label: data.title,
+        })
+        return Response.json({ id: saved.id }, { status: 201 })
+    }),
 })
