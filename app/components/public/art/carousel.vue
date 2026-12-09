@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { LazyImageViewer } from '#components'
 
-const { data, title } = defineProps<{
+const {
+    data,
+    title,
+    enlargeTestId = 'enlarge-artwork',
+} = defineProps<{
     data: Array<MediaReference>
     title?: string
+    enlargeTestId?: string
 }>()
 
 const appConfig = useAppConfig()
@@ -13,6 +18,14 @@ const imageViewer = overlay.create(LazyImageViewer)
 const carousel = useTemplateRef('carousel')
 const activeIndex = ref(0)
 const hasMultiple = computed(() => data.length > 1)
+
+watch(
+    () => data,
+    () => {
+        activeIndex.value = 0
+        carousel.value?.emblaApi?.scrollTo(0)
+    },
+)
 
 const onSelect = (index: number) => {
     activeIndex.value = index
@@ -34,6 +47,7 @@ const openLightbox = (image: MediaReference) => {
 
 useEventListener('keydown', (event) => {
     if (!hasMultiple.value || imageViewer.isOpen) return
+    if (event.metaKey || event.ctrlKey || event.altKey) return
     const target = event.target
     if (
         target &&
@@ -70,7 +84,7 @@ useEventListener('keydown', (event) => {
             >
                 <button
                     type="button"
-                    data-testid="enlarge-artwork"
+                    :data-testid="enlargeTestId"
                     aria-label="Enlarge image"
                     class="group relative mx-auto block max-w-full cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4"
                     @click="openLightbox(item)"

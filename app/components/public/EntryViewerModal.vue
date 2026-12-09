@@ -3,12 +3,16 @@ const open = defineModel<boolean>('open', { default: false })
 
 const {
     title,
+    description = 'Entry details',
+    layout = 'split',
     hasMedia = true,
     sharePath,
     externalHref,
     externalLabel = 'Open link',
 } = defineProps<{
     title: string
+    description?: string
+    layout?: 'split' | 'sidebar'
     hasMedia?: boolean
     sharePath?: string
     externalHref?: string
@@ -18,6 +22,8 @@ const {
 const appConfig = useAppConfig()
 const { restoreFocus } = useViewerModal(open)
 const { isSupported: isCopySupported, copy, copied } = useClipboard()
+
+const isWide = computed(() => layout === 'sidebar' || hasMedia)
 
 const copyShareLink = () => {
     if (!sharePath || !import.meta.client) return
@@ -29,11 +35,12 @@ const copyShareLink = () => {
     <UModal
         v-model:open="open"
         :title="title"
+        :description="description"
         :content="{ onCloseAutoFocus: restoreFocus }"
         :ui="{
             content: cn(
                 'divide-y-0 overflow-hidden rounded-2xl p-0 shadow-2xl',
-                hasMedia
+                isWide
                     ? 'max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] max-w-6xl sm:max-h-[calc(100dvh-3rem)] sm:w-[calc(100vw-3rem)] lg:h-[min(calc(100dvh-4rem),54rem)]'
                     : 'max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] max-w-2xl sm:max-h-[calc(100dvh-3rem)] sm:min-h-112 sm:w-[calc(100vw-3rem)]',
             ),
@@ -43,6 +50,87 @@ const copyShareLink = () => {
 
         <template #content>
             <div
+                v-if="layout === 'sidebar'"
+                class="flex min-h-0 flex-1 flex-col overflow-hidden lg:h-full"
+            >
+                <header
+                    class="border-default flex items-center justify-between gap-3 border-b px-5 py-4 sm:px-6"
+                >
+                    <div class="flex min-w-0 flex-1 items-center gap-3">
+                        <slot name="leading" />
+                        <div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                            <h2
+                                class="text-highlighted min-w-0 text-lg font-semibold tracking-tight wrap-break-word sm:text-xl lg:text-2xl"
+                            >
+                                {{ title }}
+                            </h2>
+                            <slot name="title-extra" />
+                        </div>
+                    </div>
+
+                    <UButton
+                        aria-label="Close"
+                        :icon="appConfig.ui.icons.close"
+                        variant="ghost"
+                        color="neutral"
+                        size="md"
+                        square
+                        class="shrink-0"
+                        @click="open = false"
+                    />
+                </header>
+
+                <div
+                    class="grid min-h-0 flex-1 overflow-x-hidden overflow-y-auto lg:grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)] lg:overflow-hidden"
+                >
+                    <aside
+                        v-if="$slots.sidebar"
+                        class="bg-muted/45 border-default flex flex-row items-center gap-4 border-b p-4 sm:gap-5 sm:p-6 lg:flex-col lg:items-stretch lg:overflow-y-auto lg:border-e lg:border-b-0 dark:bg-neutral-950/60"
+                    >
+                        <slot name="sidebar" />
+                    </aside>
+
+                    <div
+                        class="flex min-h-0 min-w-0 flex-1 flex-col gap-5 p-4 sm:p-6 lg:overflow-y-auto"
+                    >
+                        <slot />
+                    </div>
+                </div>
+
+                <footer
+                    v-if="externalHref || sharePath || $slots['footer-extra']"
+                    class="border-default bg-muted/30 flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3.5 sm:px-6"
+                >
+                    <div class="flex flex-wrap items-center gap-3">
+                        <UButton
+                            v-if="externalHref"
+                            :to="externalHref"
+                            target="_blank"
+                            rel="noopener"
+                            :label="externalLabel"
+                            :trailing-icon="appConfig.ui.icons.external"
+                            color="neutral"
+                        />
+                        <slot name="footer-extra" />
+                    </div>
+
+                    <ClientOnly>
+                        <UButton
+                            v-if="sharePath && isCopySupported"
+                            :icon="copied ? appConfig.ui.icons.copyCheck : appConfig.ui.icons.copy"
+                            :label="copied ? 'Copied' : 'Copy link'"
+                            variant="ghost"
+                            color="neutral"
+                            size="sm"
+                            class="ms-auto"
+                            @click="copyShareLink"
+                        />
+                    </ClientOnly>
+                </footer>
+            </div>
+
+            <div
+                v-else
                 :class="
                     cn(
                         'grid min-h-0 flex-1 overflow-x-hidden overflow-y-auto',

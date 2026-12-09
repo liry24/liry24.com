@@ -52,9 +52,11 @@ watch(
 
 <template>
     <Primitive :as="as" :class="cn('flex', className)">
+        <span class="sr-only">{{ text }}</span>
         <span
             v-for="(letter, i) in displayText"
             :key="i"
+            aria-hidden="true"
             :class="cn('inline-block', letter === ' ' ? 'w-2 sm:w-3' : '')"
         >
             {{ letter }}
