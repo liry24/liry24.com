@@ -115,9 +115,15 @@ function waitForMenuResults(event: KeyboardEvent) {
     }
 }
 
+let clearHighlights: (() => void) | undefined
+
 // The SDK handles shortcuts at document capture. Stop stale selections one phase earlier.
 onMounted(() => window.addEventListener('keydown', waitForMenuResults, true))
-onUnmounted(() => window.removeEventListener('keydown', waitForMenuResults, true))
+onUnmounted(() => {
+    window.removeEventListener('keydown', waitForMenuResults, true)
+    clearHighlights?.()
+    clearHighlights = undefined
+})
 
 function select(item: string, details: TriggerMenuSelectDetails) {
     const before = controller.editor.textBefore(details.match.end)
@@ -127,15 +133,22 @@ function select(item: string, details: TriggerMenuSelectDetails) {
 
 let highlighted = false
 watchPostEffect((onCleanup) => {
-    if (!multiline || !value.value.length) return
+    if (!multiline || !value.value.length) {
+        clearHighlights?.()
+        clearHighlights = undefined
+        return
+    }
 
-    const editor = root.value?.querySelector<HTMLElement>('[data-slot="token-input-editor"]')
+    const editor =
+        controller.editor.element ??
+        root.value?.querySelector<HTMLElement>('[data-slot="token-input-editor"]')
     if (!editor) return
 
-    let clear: (() => void) | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     const highlight = () => {
-        clear = highlightMarkdown(editor)
+        const nextClear = highlightMarkdown(editor)
+        clearHighlights?.()
+        clearHighlights = nextClear
     }
     if (highlighted) timer = setTimeout(highlight, 50)
     else {
@@ -144,7 +157,6 @@ watchPostEffect((onCleanup) => {
     }
     onCleanup(() => {
         clearTimeout(timer)
-        clear?.()
     })
 })
 </script>
@@ -206,8 +218,11 @@ watchPostEffect((onCleanup) => {
                     >
                         No matches
                     </TriggerMenuEmpty>
-                    <p class="ui-command-message">
-                        {{ menuMessage?.(state.trigger, state.argument) }}
+                    <p
+                        v-if="menuMessage?.(state.trigger, state.argument)"
+                        class="ui-command-message"
+                    >
+                        {{ menuMessage(state.trigger, state.argument) }}
                     </p>
                 </TriggerMenuContent>
             </TriggerMenu>
