@@ -49,9 +49,12 @@ const previewDescription = computed(() =>
                 @search="$emit('search', $event)"
             />
         </section>
-        <section class="ui-card grid min-w-0 gap-4 p-4" aria-label="Work preview and presentation">
+        <section
+            class="border-default bg-default grid min-w-0 gap-4 rounded-lg border p-4"
+            aria-label="Work preview and presentation"
+        >
             <fieldset class="grid gap-2">
-                <legend class="ui-label mb-2">Card layout</legend>
+                <legend class="text-default mb-2 text-sm font-medium">Card layout</legend>
                 <div class="grid grid-cols-2 gap-2">
                     <label
                         v-for="style in styles"

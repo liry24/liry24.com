@@ -21,7 +21,7 @@ type AdminItem = NonNullable<typeof data.value>['items'][number]
 const items = computed(() => data.value?.items ?? [])
 const currentOrder = computed(() => items.value.map((item) => item.id))
 const editorOpen = ref(false)
-const addButton = useTemplateRef<{ $el?: HTMLElement }>('addButton')
+const addButton = useTemplateRef<{ el?: HTMLElement | null }>('addButton')
 const reorderButton = useTemplateRef<{ $el?: HTMLElement }>('reorderButton')
 const editTrigger = shallowRef<HTMLElement | null>(null)
 const editingEntry = shallowRef<AdminEntryRecord>()
@@ -52,6 +52,11 @@ const bulkDepthLabel = computed(() =>
         : `Generate depth maps (${missingDepthArts.value.length})`,
 )
 
+let unmounted = false
+onBeforeUnmount(() => {
+    unmounted = true
+})
+
 const generateMissingDepths = async () => {
     if (model !== 'arts' || bulkGenerating.value || pending.value) return
     const targets = [...missingDepthArts.value]
@@ -62,12 +67,14 @@ const generateMissingDepths = async () => {
     let failed = 0
     try {
         for (const [index, item] of targets.entries()) {
+            if (unmounted) break
             bulkProgress.value = { current: index + 1, total: targets.length }
             if (!('images' in item.data)) continue
             const primary = item.data.images[0]
             if (!primary || primary.depth) continue
 
             const depth = await generateAndUploadFromMedia(primary)
+            if (unmounted) break
             if (!depth) {
                 failed++
                 continue
@@ -77,20 +84,38 @@ const generateMissingDepths = async () => {
                 { ...primary, depth },
                 ...item.data.images.slice(1),
             ]
-            const [formError] = await submitForm('art', {
-                id: item.id,
-                data: { ...item.data, images: updatedImages },
-            })
+            let savedResponse: Response | undefined
+            const [formError] = await submitForm(
+                'art',
+                {
+                    id: item.id,
+                    data: { ...item.data, images: updatedImages },
+                },
+                {
+                    fetch: async (input, init) => {
+                        const response = await fetch(input, init)
+                        if (response.ok) savedResponse = response.clone()
+                        return response
+                    },
+                },
+            )
+            if (unmounted) break
             if (formError) {
                 failed++
                 continue
             }
 
             if (item.status?.state === 'published') {
+                const body = (await savedResponse?.json().catch(() => undefined)) as
+                    | { digest?: unknown }
+                    | undefined
+                const digest = typeof body?.digest === 'string' ? body.digest : undefined
                 try {
                     await $fetch('/api/admin/content/publish', {
                         method: 'POST',
-                        body: { action: 'publish', collection: 'arts', id: item.id },
+                        body: digest
+                            ? { action: 'publish', collection: 'arts', id: item.id, digest }
+                            : { action: 'publish', collection: 'arts', id: item.id },
                     })
                 } catch {
                     failed++
@@ -99,6 +124,7 @@ const generateMissingDepths = async () => {
             }
             generated++
         }
+        if (unmounted) return
 
         await refresh()
         if (generated > 0) {
@@ -123,7 +149,6 @@ const {
     visibleOrder,
     orderChanged,
     savingOrder,
-    reorderError,
     beginReorder,
     cancelReorder,
     saveOrder,
@@ -135,18 +160,20 @@ const {
 })
 
 const canAdd = computed(() => !reordering.value && route.params.model === model)
-const { ariaKeyshortcuts: addKeys, text: addHint } = useShortcutHint('n')
 
 const openCreate = () => {
     if (!canAdd.value || editorOpen.value) return
     editingEntry.value = undefined
-    editTrigger.value = addButton.value?.$el ?? null
+    editTrigger.value = addButton.value?.el ?? null
     editorOpen.value = true
 }
 
-useShortcut(() => (canAdd.value && !editorOpen.value ? 'n' : null), openCreate, {
-    description: 'Open new entry',
-    when: () => !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'),
+defineShortcuts({
+    n: () => {
+        if (!canAdd.value || editorOpen.value) return
+        if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return
+        openCreate()
+    },
 })
 
 const openEdit = (event: MouseEvent, item: AdminItem) => {
@@ -191,23 +218,7 @@ useHead({ title: meta.title })
                         :disabled="reordering"
                         @click="refresh()"
                     />
-                    <UiButton
-                        ref="addButton"
-                        variant="solid"
-                        color="primary"
-                        :aria-keyshortcuts="canAdd ? addKeys : undefined"
-                        :disabled="!canAdd"
-                        @click="openCreate"
-                    >
-                        <Icon name="mingcute:add-line" aria-hidden="true" />
-                        Add
-                        <kbd
-                            v-if="canAdd"
-                            class="rounded border border-current px-1 font-mono text-xs"
-                            aria-hidden="true"
-                            >{{ addHint }}</kbd
-                        >
-                    </UiButton>
+                    <AdminAddButton ref="addButton" :disabled="!canAdd" @click="openCreate" />
                 </template>
             </UDashboardNavbar>
         </template>
@@ -217,14 +228,6 @@ useHead({ title: meta.title })
                 v-if="error"
                 role="alert"
                 :title="adminErrorMessage(error, `Failed to load ${meta.title}.`)"
-                color="error"
-                variant="subtle"
-            />
-
-            <UAlert
-                v-if="reorderError"
-                role="alert"
-                :title="reorderError"
                 color="error"
                 variant="subtle"
             />

@@ -8,28 +8,19 @@ defineProps<{
     description?: string
     placeholder?: string
     type?: 'text' | 'url'
-    rows?: number
 }>()
 </script>
 
 <template>
-    <UiField :label="label" :error="error" :required="required" :description="description">
-        <UiTextarea
-            v-if="rows !== undefined"
-            v-model="model"
-            :name="name"
-            :required="required"
-            :placeholder="placeholder"
-            :rows="rows"
-        />
-        <UiInput
-            v-else
+    <UFormField :label="label" :error="error" :required="required" :description="description">
+        <UInput
             :name="name"
             :model-value="model ?? ''"
             :required="required"
             :placeholder="placeholder"
             :type="type ?? 'text'"
+            class="w-full"
             @update:model-value="model = $event"
         />
-    </UiField>
+    </UFormField>
 </template>

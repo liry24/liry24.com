@@ -46,6 +46,7 @@ export type CollectionDocumentData = PostData | PortfolioDataMap[PortfolioCollec
 export interface PortfolioItem<TName extends PortfolioCollectionName = PortfolioCollectionName> {
     id: string
     data: PortfolioDataMap[TName]
+    excerpt?: string
 }
 
 export interface PortfolioCollectionResponse<
@@ -105,10 +106,8 @@ export interface PostDetailResponse {
     id: string
     url: string | null
     data: Omit<PostData, 'generateSlugOnPublish'>
-    body: string
     document: PostRenderedDocument
     games: Record<string, GameMentionData>
     description?: string
-    publishedAt?: string
     updatedAt?: string
 }

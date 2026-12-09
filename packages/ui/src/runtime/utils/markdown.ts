@@ -1,7 +1,8 @@
-import { GFM, parser } from '@lezer/markdown'
 import type { TriggerDefinition, TriggerMenuSelectDetails } from '@ui-sdk/vue/trigger-menu'
 
-export const markdownParser = parser.configure(GFM)
+import { markdownParser } from './markdownPlainText.ts'
+
+export { markdownParser, markdownPlainText } from './markdownPlainText.ts'
 
 const highlightNames = new Map(
     Object.entries({
@@ -34,62 +35,6 @@ const highlightNames = new Map(
         HorizontalRule: 'md-syntax',
     }),
 )
-
-const plainTextSkipNodes = new Set([
-    'HeaderMark',
-    'EmphasisMark',
-    'QuoteMark',
-    'ListMark',
-    'LinkMark',
-    'CodeMark',
-    'TaskMarker',
-    'HorizontalRule',
-    'LinkTitle',
-    'LinkLabel',
-    'CodeInfo',
-    'Comment',
-    'CommentBlock',
-    'HTMLTag',
-])
-
-export const markdownPlainText = (source: string): string => {
-    if (!source) return ''
-
-    const skipped: Array<[number, number]> = []
-    let autolinkDepth = 0
-    markdownParser.parse(source).iterate({
-        enter({ name, from, to }) {
-            if (name === 'Autolink') {
-                autolinkDepth += 1
-                return
-            }
-            if (name === 'Escape' && to > from) {
-                skipped.push([from, from + 1])
-                return
-            }
-            if (plainTextSkipNodes.has(name) || (name === 'URL' && autolinkDepth === 0)) {
-                if (to > from) skipped.push([from, to])
-                return false
-            }
-        },
-        leave({ name }) {
-            if (name === 'Autolink') autolinkDepth = Math.max(0, autolinkDepth - 1)
-        },
-    })
-
-    if (!skipped.length) return source.replaceAll(/\s+/g, ' ').trim()
-
-    skipped.sort((a, b) => a[0] - b[0] || a[1] - b[1])
-    let output = ''
-    let cursor = 0
-    for (const [from, to] of skipped) {
-        if (from > cursor) output += source.slice(cursor, from)
-        if (to > cursor) cursor = to
-    }
-    if (cursor < source.length) output += source.slice(cursor)
-
-    return output.replaceAll(/\s+/g, ' ').trim()
-}
 
 export const markdownHeadingLevels = ['1', '2', '3', '4', '5', '6']
 
@@ -141,7 +86,7 @@ export const markdownDirectTriggers: Array<TriggerDefinition> = [
 
 export const applyMarkdownSlashCommand = (
     value: string,
-    details: TriggerMenuSelectDetails,
+    details: Pick<TriggerMenuSelectDetails, 'trigger' | 'arguments' | 'insert'>,
     precedingLine: string,
 ): boolean => {
     const command = details.trigger === '/' ? value : details.trigger.slice(1).trim()
@@ -149,9 +94,13 @@ export const applyMarkdownSlashCommand = (
     const blockStart = precedingLine.trim() ? '\n\n' : ''
 
     switch (command) {
-        case 'heading':
-            details.insert(`${blockStart}${'#'.repeat(Number(details.arguments.level ?? direct))} `)
+        case 'heading': {
+            const rawLevel = (details.arguments.level ?? direct).trim()
+            if (!/^[1-6]$/.test(rawLevel)) return false
+
+            details.insert(`${blockStart}${'#'.repeat(Number(rawLevel))} `)
             return true
+        }
         case 'code': {
             const language = (details.arguments.lang ?? direct).replaceAll(/[^\w+.-]/g, '')
             details.insert(`${blockStart}\`\`\`${language}\n\n\`\`\`\n`)
@@ -170,14 +119,13 @@ export const applyMarkdownSlashCommand = (
             details.insert(`${blockStart}- [ ] `)
             return true
         case 'link': {
-            const [url = '', ...label] = direct.split(/\s+/)
-            const href = (details.arguments.url ?? url).replaceAll(/[\s<>]/g, (char) =>
-                encodeURIComponent(char),
-            )
-            const text = (details.arguments.label ?? (label.join(' ') || href)).replaceAll(
-                /[\\[\]]/g,
-                String.raw`\$&`,
-            )
+            const [url = '', ...label] = direct.trim().split(/\s+/)
+            const rawHref = (details.arguments.url ?? url).trim()
+            if (!rawHref) return false
+
+            const href = rawHref.replaceAll(/[\s<>\\]/g, (char) => encodeURIComponent(char))
+            const rawLabel = (details.arguments.label ?? label.join(' ')).trim()
+            const text = (rawLabel || href).replaceAll(/[\\[\]]/g, String.raw`\$&`)
             details.insert(`[${text}](<${href}>)`)
             return true
         }
@@ -197,21 +145,33 @@ export const highlightMarkdown = (editor: HTMLElement) => {
 
     const textNodes: Array<{ node: Node; from: number; to: number; offsets: Array<number> }> = []
     let source = ''
-    for (const node of editor.childNodes) {
-        if (node.nodeType === Node.TEXT_NODE && 'data' in node && typeof node.data === 'string') {
-            const from = source.length
-            const offsets: Array<number> = []
-            // UI SDK adds zero-width caret anchors around tokens.
-            for (let index = 0; index < node.data.length; index++) {
-                const character = node.data[index]
-                if (character && character !== '\u200B') {
-                    offsets.push(index)
-                    source += character
+    const walk = (container: Node) => {
+        for (const node of container.childNodes) {
+            if (
+                node.nodeType === Node.TEXT_NODE &&
+                'data' in node &&
+                typeof node.data === 'string'
+            ) {
+                const from = source.length
+                const offsets: Array<number> = []
+                // UI SDK adds zero-width caret anchors around tokens.
+                for (let index = 0; index < node.data.length; index++) {
+                    const character = node.data[index]
+                    if (character && character !== '\u200B') {
+                        offsets.push(index)
+                        source += character
+                    }
                 }
-            }
-            if (offsets.length) textNodes.push({ node, from, to: source.length, offsets })
-        } else if (node.nodeName === 'SPAN') source += '\uFFFC'
+                if (offsets.length) textNodes.push({ node, from, to: source.length, offsets })
+            } else if (node.nodeName === 'BR') source += '\n'
+            else if (node.nodeName === 'SPAN') source += '\uFFFC'
+            else if (node.nodeName === 'DIV' || node.nodeName === 'P') {
+                if (source.length > 0 && !source.endsWith('\n')) source += '\n'
+                walk(node)
+            } else if (node.childNodes.length) walk(node)
+        }
     }
+    walk(editor)
 
     const lowerBound = (from: number) => {
         let start = 0

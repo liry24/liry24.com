@@ -10,6 +10,7 @@ const router = useRouter()
 const request = useRequestFetch()
 
 const docId = ref(id ?? '')
+const urlSyncedToDoc = ref(false)
 const title = ref('')
 const slug = ref<string>()
 const manualSlug = ref(false)
@@ -26,18 +27,25 @@ const seoImage = ref<MediaReference | undefined>(undefined)
 const status = ref<ContentDocumentStatus | null>(null)
 const schedules = ref<Array<ContentSchedule>>([])
 const scheduleOpen = ref(false)
-const scheduleError = ref('')
 const publishMenu = useTemplateRef<{ $el?: HTMLElement }>('publishMenu')
 const focusPublishMenu = () => publishMenu.value?.$el ?? null
 const { data: tagSuggestions } = useLazyFetch('/api/admin/posts/tags', { server: false })
+const customTags = ref<Array<string>>([])
+const tagChoices = computed(() => [
+    ...new Set([...(tagSuggestions.value?.tags ?? []), ...customTags.value, ...tags.value]),
+])
+const createTag = (raw: string) => {
+    const value = raw.trim()
+    if (!value) return
+    if (!customTags.value.includes(value)) customTags.value.push(value)
+    if (!tags.value.includes(value)) tags.value = [...tags.value, value]
+}
 
 type PostAction = 'draft' | 'publish' | 'schedule'
 const pendingAction = ref<PostAction | 'unschedule' | null>(null)
 const previewing = ref(false)
 const { uploading, uploadSingle } = useAdminMediaUpload('posts')
 const lease = useAdminContentLease({ collection: 'posts', id: docId })
-let hydratingDocument = false
-const formError = ref('')
 const errors = ref<Record<string, string>>({})
 // A new post may exist although its save answer was lost: hold further saves until the editor
 // checks the posts list, so a retry does not create the post twice.
@@ -46,42 +54,46 @@ const unconfirmedNewPost = ref(false)
 const draftConflict = ref(false)
 const showPreview = ref(false)
 const previewMounted = ref(false)
-const previewError = ref('')
 const previewDocument = shallowRef<PostRenderedDocument | null>(null)
+const formatMentionParts = (parts: ReturnType<typeof postEditorMentionParts>) =>
+    parts.map((part) => (part.slug ? formatGameMention(part.slug) : part.text)).join('')
+
 const serializeMentions = (source: string, multiline: boolean) =>
-    postEditorMentionParts(source, multiline)
-        .map((part) => (part.slug ? formatGameMention(part.slug) : part.text))
-        .join('')
+    formatMentionParts(postEditorMentionParts(source, multiline))
 
 let previewGeneration = 0
-let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewAbort: AbortController | undefined
 const refreshPreview = async () => {
     const generation = ++previewGeneration
-    previewError.value = ''
+    previewAbort?.abort()
+    const controller = (previewAbort = new AbortController())
     try {
         const rendered = await $fetch<PostRenderedDocument>('/api/admin/posts/preview', {
             method: 'POST',
             body: { body: serializeMentions(body.value, true) },
+            signal: controller.signal,
         })
-        if (generation === previewGeneration) previewDocument.value = rendered
+        if (generation === previewGeneration && !controller.signal.aborted)
+            previewDocument.value = rendered
     } catch (error) {
-        if (generation === previewGeneration)
-            previewError.value = adminErrorMessage(error, 'Could not render Markdown preview.')
+        if (generation === previewGeneration && !controller.signal.aborted)
+            toastAdminError(error, 'Could not render Markdown preview.')
     }
 }
+const schedulePreviewRefresh = useDebounceFn(() => {
+    if (showPreview.value) void refreshPreview()
+}, 180)
 watch(showPreview, (visible) => {
-    if (!visible) return
+    if (!visible) {
+        previewAbort?.abort()
+        return
+    }
 
     previewMounted.value = true
     void refreshPreview()
 })
 watch(body, () => {
-    if (!showPreview.value) return
-
-    if (previewTimer) clearTimeout(previewTimer)
-    previewTimer = setTimeout(() => {
-        void refreshPreview()
-    }, 180)
+    if (showPreview.value) void schedulePreviewRefresh()
 })
 const games = reactive(new Map<string, GameSearchResult>())
 const busy = computed(() => !!pendingAction.value || uploading.value)
@@ -100,7 +112,7 @@ let loadGeneration = 0
 onScopeDispose(() => {
     loadGeneration++
     previewGeneration++
-    if (previewTimer) clearTimeout(previewTimer)
+    previewAbort?.abort()
 })
 
 async function loadMentionedGames(missing: Array<string>, generation: number) {
@@ -127,7 +139,7 @@ const loadDocument = async () => {
     if (!isPostData(doc.data)) throw new Error('Invalid post document')
 
     const post = doc.data
-    hydratingDocument = true
+    pauseInputWatch()
     try {
         docId.value = doc.id
         title.value = post.title ?? ''
@@ -146,9 +158,8 @@ const loadDocument = async () => {
         schedules.value = doc.schedules
         if (showPreview.value) void refreshPreview()
     } finally {
-        void nextTick().then(() => {
-            hydratingDocument = false
-        })
+        await nextTick()
+        resumeInputWatch()
     }
 
     if (import.meta.server) return
@@ -164,9 +175,7 @@ const loadDocument = async () => {
     if (missing.length) void loadMentionedGames(missing, generation)
 }
 
-if (id) await loadDocument()
-
-watch(
+const { pause: pauseInputWatch, resume: resumeInputWatch } = watchPausable(
     [
         title,
         body,
@@ -179,18 +188,31 @@ watch(
         seoDescription,
         seoCanonical,
         seoNoindex,
+        seoImage,
     ],
     () => {
-        if (!hydratingDocument) lease.markInput()
+        lease.markInput()
     },
     { deep: true },
 )
 
-const coverFiles = shallowRef<Array<File>>([])
-const uploadCover = async (files: Array<File>) => {
-    coverFiles.value = files
-    const file = files[0]
+if (id) await loadDocument()
+
+const coverFile = shallowRef<File | null>(null)
+const acceptedCoverTypes = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/avif',
+    'image/gif',
+])
+const uploadCover = async (file: File | null | undefined) => {
     if (!file) return
+    if (file.type && !acceptedCoverTypes.has(file.type)) {
+        toastAdminError('Choose a supported image file', 'Choose a supported image file')
+        coverFile.value = null
+        return
+    }
 
     try {
         const uploaded = await uploadSingle(file, {
@@ -199,17 +221,16 @@ const uploadCover = async (files: Array<File>) => {
         })
         if (uploaded) cover.value = uploaded
     } finally {
-        coverFiles.value = []
+        coverFile.value = null
     }
 }
 
 const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> => {
-    formError.value = ''
     errors.value = {}
     draftConflict.value = false
     const manualValue = manualSlug.value ? slug.value?.trim() : undefined
     if (manualSlug.value && !manualValue) {
-        formError.value = 'Check the highlighted fields.'
+        toastAdminError('Check the highlighted fields.', 'Check the highlighted fields.')
         errors.value = { 'data.slug': 'Enter a slug.' }
         return
     }
@@ -240,7 +261,7 @@ const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> 
     > & {
         slug?: string
     } = {
-        title: serializeMentions(title.value, false),
+        title: formatMentionParts(titleParts),
         tags: tags.value,
         cover: cover.value,
         authoredAt: toIsoFromLocalInput(authoredAtLocal.value),
@@ -253,16 +274,19 @@ const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> 
         id: docId.value || undefined,
         leaseSession: lease.sessionId || undefined,
         data: postData,
-        body: serializeMentions(body.value, true),
+        body: formatMentionParts(bodyParts),
         mentionedGames: mentionedGames.length ? mentionedGames : undefined,
     })
     if (saved.kind === 'rejected') {
-        formError.value = saved.error.message
+        toastAdminError(saved.error.message, 'Could not save draft.')
         errors.value = fieldErrors(saved.error)
         return
     }
     if (saved.id && docId.value && saved.id !== docId.value) {
-        formError.value = 'The server answered for a different post. Reload this page.'
+        toastAdminError(
+            'The server answered for a different post. Reload this page.',
+            'Could not save draft.',
+        )
         return
     }
     if (saved.kind === 'unconfirmed') {
@@ -272,8 +296,10 @@ const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> 
         }
         // The post exists under this id, so saving again updates it instead of adding another.
         if (saved.id) docId.value = saved.id
-        formError.value =
-            'Could not confirm which version of the post was saved. Your input is kept; save it again.'
+        toastAdminError(
+            'Could not confirm which version of the post was saved. Your input is kept; save it again.',
+            'Could not save draft.',
+        )
         return
     }
 
@@ -299,17 +325,22 @@ const runPostAction = async (
     if (busy.value || unconfirmedNewPost.value) return
 
     pendingAction.value = action
+    let savedId: string | undefined
     try {
         const saved = await saveDraft()
         if (!saved) {
             if (action === 'schedule') {
-                scheduleError.value = unconfirmedNewPost.value
-                    ? 'Check the posts list before scheduling.'
-                    : 'Check the highlighted fields in the editor before scheduling.'
+                toastAdminError(
+                    unconfirmedNewPost.value
+                        ? 'Check the posts list before scheduling.'
+                        : 'Check the highlighted fields in the editor before scheduling.',
+                    'Could not schedule post.',
+                )
             }
             return
         }
 
+        savedId = saved.id
         if (action !== 'draft') {
             // Publish the version that this save wrote. The server answers 409 when the draft
             // changed after it.
@@ -329,9 +360,15 @@ const runPostAction = async (
         if (!id) await router.replace(`/admin/posts/${encodeURIComponent(saved.id)}`)
         else await loadDocument()
     } catch (error) {
-        const message = adminErrorMessage(error, actionLabels[action].failure)
-        if (action === 'schedule') scheduleError.value = message
-        else formError.value = message
+        if (!id && savedId && import.meta.client) {
+            window.history.replaceState(
+                window.history.state,
+                '',
+                `/admin/posts/${encodeURIComponent(savedId)}`,
+            )
+            urlSyncedToDoc.value = true
+        }
+        toastAdminError(error, actionLabels[action].failure)
         draftConflict.value = adminErrorStatus(error) === 409
     } finally {
         pendingAction.value = null
@@ -339,13 +376,11 @@ const runPostAction = async (
 }
 
 const openSchedule = () => {
-    scheduleError.value = ''
     scheduleOpen.value = true
 }
 
 const unschedule = async (scheduleId: string) => {
     if (busy.value) return
-    scheduleError.value = ''
     pendingAction.value = 'unschedule'
     try {
         await $fetch('/api/admin/content/publish', {
@@ -358,7 +393,7 @@ const unschedule = async (scheduleId: string) => {
         toast.add({ title: 'Cancelled schedule', color: 'neutral' })
         schedules.value = schedules.value.filter((entry) => entry.id !== scheduleId)
     } catch (error) {
-        scheduleError.value = adminErrorMessage(error, 'Could not cancel schedule.')
+        toastAdminError(error, 'Could not cancel schedule.')
     } finally {
         pendingAction.value = null
     }
@@ -377,10 +412,7 @@ const openLivePreview = async () => {
         const target = `/posts/${encodeURIComponent(slug.value?.trim() || docId.value)}`
         window.open(target, '_blank', 'noopener')
     } catch (error) {
-        toast.add({
-            title: adminErrorMessage(error, 'Could not start draft preview.'),
-            color: 'error',
-        })
+        toastAdminError(error, 'Could not start draft preview.')
     } finally {
         previewing.value = false
     }
@@ -397,7 +429,7 @@ const openLivePreview = async () => {
     >
         <template #header>
             <UDashboardNavbar
-                :title="id ? `Edit post: ${displayTitle || docId}` : 'New post'"
+                :title="id || urlSyncedToDoc ? `Edit post: ${displayTitle || docId}` : 'New post'"
                 icon="mingcute:document-2-fill"
             >
                 <template #right>
@@ -457,33 +489,21 @@ const openLivePreview = async () => {
         </template>
 
         <template #body>
-            <UiAlert
-                v-if="lease.lockedByOther.value"
-                class="flex flex-wrap items-center justify-between gap-2"
-            >
-                <span>
-                    {{ lease.holder.value?.user.name || 'Another editor session' }} currently holds
-                    the edit lock for this post.
-                </span>
-                <UButton
-                    label="Take over editing"
-                    size="xs"
-                    variant="outline"
-                    color="neutral"
-                    :loading="lease.takingOver.value"
-                    @click="lease.takeover()"
-                />
-            </UiAlert>
-            <UiAlert
+            <AdminLeaseBanner
+                :locked="lease.lockedByOther.value"
+                :holder-name="lease.holder.value?.user.name"
+                :taking-over="lease.takingOver.value"
+                subject="for this post"
+                @takeover="lease.takeover()"
+            />
+            <UAlert
                 v-if="unconfirmedNewPost"
-                tone="warning"
-                class="flex flex-wrap items-center justify-between gap-2"
+                role="alert"
+                color="warning"
+                variant="subtle"
+                title="Could not confirm whether the new post was saved. Your input is kept here. Check the posts list before saving again, so the post is not created twice."
             >
-                <span>
-                    Could not confirm whether the new post was saved. Your input is kept here. Check
-                    the posts list before saving again, so the post is not created twice.
-                </span>
-                <span class="flex flex-wrap gap-2">
+                <template #actions>
                     <UButton
                         label="Open posts list"
                         to="/admin/posts"
@@ -501,31 +521,30 @@ const openLivePreview = async () => {
                         :disabled="busy"
                         @click="saveAsAnotherPost"
                     />
-                </span>
-            </UiAlert>
-            <UiAlert v-if="formError">{{ formError }}</UiAlert>
-            <UiAlert
+                </template>
+            </UAlert>
+            <UAlert
                 v-if="draftConflict && docId"
-                tone="warning"
-                class="flex flex-wrap items-center justify-between gap-2"
+                role="alert"
+                color="warning"
+                variant="subtle"
+                title="Your input is kept here. Open the latest draft in a new tab to compare it before you save or publish again."
             >
-                <span>
-                    Your input is kept here. Open the latest draft in a new tab to compare it before
-                    you save or publish again.
-                </span>
-                <UButton
-                    label="Open latest draft"
-                    :to="`/admin/posts/${encodeURIComponent(docId)}`"
-                    target="_blank"
-                    icon="lucide:external-link"
-                    size="xs"
-                    variant="outline"
-                    color="neutral"
-                />
-            </UiAlert>
+                <template #actions>
+                    <UButton
+                        label="Open latest draft"
+                        :to="`/admin/posts/${encodeURIComponent(docId)}`"
+                        target="_blank"
+                        icon="lucide:external-link"
+                        size="xs"
+                        variant="outline"
+                        color="neutral"
+                    />
+                </template>
+            </UAlert>
 
             <div class="grid gap-4">
-                <UiField label="Title" :error="errors['data.title']" required>
+                <UFormField label="Title" :error="errors['data.title']" required>
                     <AdminPostSlashEditor
                         v-model="title"
                         :games="games"
@@ -534,75 +553,94 @@ const openLivePreview = async () => {
                         required
                         @game="rememberGame"
                     />
-                </UiField>
+                </UFormField>
 
-                <UiField
+                <UFormField
                     label="Tags"
                     :error="errors['data.tags']"
                     description="Press Enter to add a tag."
                 >
-                    <UiTagInput
+                    <UInputMenu
                         v-model="tags"
-                        :suggestions="tagSuggestions?.tags ?? []"
+                        :items="tagChoices"
+                        multiple
+                        create-item
+                        placeholder="Add a tag…"
                         :disabled="!!pendingAction"
+                        class="w-full"
+                        @create="createTag"
                     />
-                </UiField>
+                </UFormField>
             </div>
 
-            <UiCard class="flex flex-wrap items-center gap-4 p-4">
-                <UiField label="Cover image" :description="cover?.pathname">
-                    <UiFileInput
-                        :value="coverFiles"
+            <UCard :ui="{ body: 'flex flex-wrap items-center gap-4 p-4 sm:p-4' }">
+                <UFormField label="Cover image" :description="cover?.pathname">
+                    <UFileUpload
+                        v-slot="{ open }"
+                        v-model="coverFile"
                         accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
                         :disabled="busy"
-                        @value-change="uploadCover"
-                        @reject="
-                            toast.add({ title: 'Choose a supported image file', color: 'error' })
-                        "
+                        :preview="false"
+                        @update:model-value="uploadCover"
                     >
-                        <UiFileInputTrigger>
-                            {{ uploading ? 'Uploading…' : 'Choose image' }}
-                        </UiFileInputTrigger>
-                    </UiFileInput>
-                </UiField>
+                        <UButton
+                            type="button"
+                            variant="outline"
+                            color="neutral"
+                            icon="lucide:upload"
+                            :loading="uploading"
+                            :disabled="busy"
+                            :label="uploading ? 'Uploading…' : 'Choose image'"
+                            @click="open()"
+                        />
+                    </UFileUpload>
+                </UFormField>
                 <img
                     v-if="cover"
                     :src="mediaUrl(cover)"
                     alt="Cover preview"
                     class="h-14 w-24 rounded object-cover"
                 />
-                <UiButton
+                <UButton
                     v-if="cover"
+                    type="button"
                     variant="ghost"
                     color="error"
                     :disabled="busy"
                     @click="cover = undefined"
-                    >Clear</UiButton
                 >
-            </UiCard>
+                    Clear
+                </UButton>
+            </UCard>
 
-            <UiField
+            <UFormField
                 label="Body (Markdown)"
                 :error="errors.body"
                 description="Start with an introductory paragraph for the post excerpt. Type / to insert Markdown or mention a game."
             >
-                <UiCard
+                <UCard
                     v-if="previewMounted"
                     v-show="showPreview"
-                    class="prose dark:prose-invert min-h-80 max-w-none p-4"
+                    :ui="{ body: 'prose dark:prose-invert min-h-80 max-w-none p-4 sm:p-4' }"
                 >
                     <div class="grid gap-4">
-                        <UiAlert v-if="previewError">{{ previewError }}</UiAlert>
-                        <UiAlert v-if="previewDocument?.meta.issues?.length">
-                            <ul class="list-disc pl-4">
-                                <li v-for="issue in previewDocument.meta.issues" :key="issue">
-                                    {{ issue }}
-                                </li>
-                            </ul>
-                        </UiAlert>
+                        <UAlert
+                            v-if="previewDocument?.meta.issues?.length"
+                            role="alert"
+                            color="error"
+                            variant="subtle"
+                        >
+                            <template #description>
+                                <ul class="list-disc pl-4">
+                                    <li v-for="issue in previewDocument.meta.issues" :key="issue">
+                                        {{ issue }}
+                                    </li>
+                                </ul>
+                            </template>
+                        </UAlert>
                         <PostMarkdownDocument v-if="previewDocument" :value="previewDocument" />
                     </div>
-                </UiCard>
+                </UCard>
                 <AdminPostSlashEditor
                     v-show="!showPreview"
                     v-model="body"
@@ -612,17 +650,17 @@ const openLivePreview = async () => {
                     multiline
                     @game="rememberGame"
                 />
-            </UiField>
+            </UFormField>
 
             <fieldset :disabled="!!pendingAction" class="grid min-w-0 gap-4">
-                <UiField
+                <UFormField
                     label="Authored at"
                     :error="errors['data.authoredAt']"
                     description="Defaults to the time this post is published."
                     class="sm:max-w-sm"
                 >
-                    <UiInput v-model="authoredAtLocal" type="datetime-local" />
-                </UiField>
+                    <UInput v-model="authoredAtLocal" type="datetime-local" class="w-full" />
+                </UFormField>
                 <AdminEntrySlug
                     v-model="slug"
                     v-model:manual="manualSlug"
@@ -633,30 +671,39 @@ const openLivePreview = async () => {
                         SEO overrides
                     </summary>
                     <div class="mt-4 grid gap-4">
-                        <UiField
+                        <UFormField
                             label="SEO title"
                             :error="errors['data.seo.title']"
                             description="Overrides the post title in search results and link cards."
                         >
-                            <UiInput v-model="seoTitle" placeholder="Optional SEO title" />
-                        </UiField>
-                        <UiField
+                            <UInput
+                                v-model="seoTitle"
+                                placeholder="Optional SEO title"
+                                class="w-full"
+                            />
+                        </UFormField>
+                        <UFormField
                             label="SEO description"
                             :error="errors['data.seo.description']"
                             description="Overrides the auto-extracted excerpt for meta descriptions."
                         >
-                            <UiInput
+                            <UInput
                                 v-model="seoDescription"
                                 placeholder="Optional meta description"
+                                class="w-full"
                             />
-                        </UiField>
-                        <UiField
+                        </UFormField>
+                        <UFormField
                             label="Canonical URL"
                             :error="errors['data.seo.canonical']"
                             description="Optional full https:// URL or root-relative /path."
                         >
-                            <UiInput v-model="seoCanonical" placeholder="/posts/my-post" />
-                        </UiField>
+                            <UInput
+                                v-model="seoCanonical"
+                                placeholder="/posts/my-post"
+                                class="w-full"
+                            />
+                        </UFormField>
                         <label class="flex w-fit items-center gap-2 text-sm">
                             <input v-model="seoNoindex" type="checkbox" class="accent-current" />
                             Discourage search engines from indexing this post (noindex)
@@ -670,7 +717,6 @@ const openLivePreview = async () => {
                 :schedules="schedules"
                 :busy="busy"
                 :saving="pendingAction === 'schedule'"
-                :error="scheduleError"
                 :final-focus="focusPublishMenu"
                 @schedule="runPostAction('schedule', $event)"
                 @unschedule="unschedule"

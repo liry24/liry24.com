@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 @import '@nuxt/ui';
+@import './cursor.css';
+@import './sentence.css';
+@import './squircle.css';
 
 @theme static {
     --font-sans: 'Inter', sans-serif;
@@ -66,12 +69,53 @@
     --ui-text-inverted: var(--ui-color-neutral-900);
 }
 
-:where(h1, h2, h3, h4, h5, h6, section) {
-    scroll-margin-top: calc(var(--ui-header-height) + 0.5rem);
+@layer base {
+    :where(h1, h2, h3, h4, h5, h6, section) {
+        scroll-margin-top: calc(var(--ui-header-height) + 0.5rem);
+    }
+
+    html {
+        scrollbar-width: thin;
+        scrollbar-color: var(--ui-bg-accented) var(--ui-bg);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        html {
+            scroll-behavior: smooth;
+        }
+    }
 }
 
-html {
-    @apply scroll-smooth;
-    scrollbar-width: thin;
-    scrollbar-color: var(--ui-bg-accented) var(--ui-bg);
+@layer components {
+    .masonry-gallery {
+        container-type: inline-size;
+    }
+
+    .masonry-grid {
+        display: grid;
+        align-items: start;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--masonry-gap, 20px);
+    }
+
+    @container (width >= 540px) {
+        .masonry-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .masonry-active {
+            grid-auto-rows: var(--masonry-row-size, 4px);
+            row-gap: 0;
+        }
+
+        .masonry-active > * {
+            grid-row-end: span var(--masonry-row-span);
+        }
+    }
+
+    @container (width >= 820px) {
+        .masonry-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
 }

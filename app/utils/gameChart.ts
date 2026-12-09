@@ -34,9 +34,9 @@ const horizontalGradient = (mark: ChartMark): ChartMark => ({
                             {
                                 kind: 'rect',
                                 key: `${node.key}-paint`,
-                                x: first[0],
+                                x: Math.min(first[0], last[0]),
                                 y: first[1] - 1,
-                                width: last[0] - first[0],
+                                width: Math.abs(last[0] - first[0]),
                                 height: 2,
                                 radius: 1,
                                 style: { fill: node.style?.stroke },
@@ -76,7 +76,9 @@ export function gameChart(periods: Array<GamePeriod>, metric: GameMetric, id: st
     const rawStep = span > 0 ? 10 ** Math.floor(Math.log10(span)) : 1
     const step = span / rawStep < 3 ? rawStep / 2 : rawStep
     const baseline = zoomed ? Math.max(0, Math.floor((dataMin - span * 0.35) / step) * step) : 0
-    const yMax = zoomed ? Math.ceil((dataMax + span * 0.15) / step) * step : undefined
+    const rawYMax = zoomed ? Math.ceil((dataMax + span * 0.15) / step) * step : undefined
+    const yMax =
+        rawYMax !== undefined && metric.format === 'percent' ? Math.min(100, rawYMax) : rawYMax
     const visiblePositions = metric.positions?.length
         ? metric.positions.filter(
               (position) =>
@@ -84,6 +86,9 @@ export function gameChart(periods: Array<GamePeriod>, metric: GameMetric, id: st
                   position.value <= (yMax ?? Math.ceil(dataMax + (span || dataMax * 0.1 || 1))),
           )
         : []
+    const positionLabels = new Map<number, string>()
+    for (const position of visiblePositions)
+        if (!positionLabels.has(position.value)) positionLabels.set(position.value, position.label)
 
     const gradients = runs.map((points, index) => ({
         id: `${id}-${index}`,
@@ -156,14 +161,10 @@ export function gameChart(periods: Array<GamePeriod>, metric: GameMetric, id: st
                 nice: yMax === undefined,
                 grid: true,
                 axis: {
-                    ticks: visiblePositions.length
+                    ticks: positionLabels.size
                         ? {
-                              values: [
-                                  ...new Set(visiblePositions.map((position) => position.value)),
-                              ],
-                              format: (value: number) =>
-                                  visiblePositions.find((position) => position.value === value)
-                                      ?.label ?? String(value),
+                              values: [...positionLabels.keys()],
+                              format: (value: number) => positionLabels.get(value) ?? String(value),
                           }
                         : {
                               format: (value: number) =>

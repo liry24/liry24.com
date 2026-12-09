@@ -6,7 +6,7 @@ defineProps<{ errors: Record<string, string> }>()
 <template>
     <div class="grid gap-4">
         <div
-            class="ui-card grid grid-cols-[1fr_auto] items-start gap-3 border-s-2 p-4"
+            class="border-default bg-default grid min-w-0 grid-cols-[1fr_auto] items-start gap-3 rounded-lg border border-s-2 p-4"
             aria-label="Career preview"
         >
             <div class="min-w-0 wrap-break-word">

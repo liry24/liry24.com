@@ -7,7 +7,11 @@
         :root {
             --ui-radius: calc(0.75rem * 1.5);
         }
-        :where(*):not([class*='rounded-full'], [data-squircle='false']) {
+        :where([class*='rounded']):not(
+            [class*='rounded-full'],
+            [class*='rounded-none'],
+            [data-squircle='false']
+        ) {
             corner-shape: squircle;
         }
     }

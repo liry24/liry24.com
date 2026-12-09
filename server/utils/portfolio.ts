@@ -1,3 +1,5 @@
+import { markdownPlainText } from '@liry24/ui/markdown-plain-text'
+
 import content from '#server/content'
 
 export const portfolioListModels = [
@@ -27,6 +29,15 @@ export async function listSortedPortfolioCollection<TName extends PortfolioListM
 ): Promise<Array<PortfolioItem<TName>>> {
     const items = await portfolioCollectionLoaders[name]()
     items.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
+    if (name === 'works') {
+        return items.map(({ id, data }) => {
+            const excerpt =
+                'description' in data && typeof data.description === 'string' && data.description
+                    ? markdownPlainText(data.description)
+                    : undefined
+            return excerpt ? { id, data, excerpt } : { id, data }
+        })
+    }
     return items.map(({ id, data }) => ({ id, data }))
 }
 
@@ -77,28 +88,46 @@ export async function buildPublishedPostCardsPage(options: {
     selected.sort((a, b) => postTimestamp(b) - postTimestamp(a) || a.id.localeCompare(b.id))
 
     const pageSummaries = selected.slice(options.offset, options.offset + options.limit)
-    const page = await Promise.all(
-        pageSummaries.map(async (summary) => {
+    const previewActive = isContentPreviewActive()
+    const loadCard = (summary: (typeof pageSummaries)[number]): Promise<PostCard> => {
+        if (!previewActive) {
+            const cached = snapshot.cards.get(summary.id)
+            if (cached) return cached
+        }
+
+        const pending = (async () => {
             const full = await collection.get(summary.id, { revision })
             const updatedAt = full?.updatedAt ?? summary.updatedAt ?? undefined
-            return {
-                id: summary.id,
-                url: full?.url ?? summary.url ?? null,
-                data: full?.data ?? summary.data,
-                body: full?.body ?? '',
-                digest: full?.digest,
-                publishedAt: updatedAt,
-                updatedAt,
-            }
-        }),
-    )
+            const [card] = await postCards(
+                [
+                    {
+                        id: summary.id,
+                        url: full?.url ?? summary.url ?? null,
+                        data: full?.data ?? summary.data,
+                        body: full?.body ?? '',
+                        digest: full?.digest,
+                        publishedAt: updatedAt,
+                        updatedAt,
+                    },
+                ],
+                getParsedPostContent,
+            )
+            if (!card) throw new Error(`Failed to build post card for ${summary.id}`)
+            return card
+        })().catch((error: unknown) => {
+            if (snapshot.cards.get(summary.id) === pending) snapshot.cards.delete(summary.id)
+            throw error
+        })
 
-    const gameIds = new Set(page.flatMap(({ data }) => data.gameMentions))
+        if (!previewActive) snapshot.cards.set(summary.id, pending)
+        return pending
+    }
+
+    const items = await Promise.all(pageSummaries.map(loadCard))
+    const gameIds = new Set(items.flatMap((card) => card.gameMentions))
     if (filterGame) gameIds.add(filterGame.id)
-    const [items, games] = await Promise.all([
-        postCards(page, getParsedPostContent),
-        catalog.byIds([...gameIds]),
-    ])
+    const games = await catalog.byIds([...gameIds])
+
     return {
         items,
         total: selected.length,

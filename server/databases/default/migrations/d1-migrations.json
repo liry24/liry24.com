@@ -3,5 +3,6 @@
     "20261125021724_default": "0001_default.sql",
     "20261126134511_post_slugs": "0002_post_slugs.sql",
     "20261206005640_account_oidc_identity": "0003_account_oidc_identity.sql",
-    "20261209021222_post_slugs_post_id_idx": "0004_post_slugs_post_id_idx.sql"
+    "20261209021222_post_slugs_post_id_idx": "0004_post_slugs_post_id_idx.sql",
+    "20261209024454_game_catalog_version": "0005_game_catalog_version.sql"
 }

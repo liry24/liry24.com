@@ -1,6 +1,7 @@
 const reserved = new Set([
     'admin',
     'api',
+    'cdn-cgi',
     'login',
     'arts',
     'works',
@@ -21,16 +22,12 @@ const reserved = new Set([
     'mcp',
 ])
 
-const hasControlOrWhitespace = (value: string): boolean => {
-    for (const char of value) if ((char.codePointAt(0) ?? 0) <= 0x20) return true
-
-    return false
-}
+const controlOrWhitespacePattern = /\p{C}|\p{White_Space}/u
 
 export const socialSlug = (value: string) =>
     value.length > 0 &&
     value.length <= 200 &&
-    !hasControlOrWhitespace(value) &&
+    !controlOrWhitespacePattern.test(value) &&
     !/[\\/#?]/u.test(value) &&
     !value.startsWith('_') &&
     !['.', '..'].includes(value) &&

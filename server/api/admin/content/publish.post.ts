@@ -9,7 +9,7 @@ const publishPayloadSchema = z.discriminatedUnion('action', [
         action: z.literal('publish'),
         collection: collectionSchema,
         id: z.string().min(1),
-        digest: z.string().nullable().optional(),
+        digest: z.string().min(1).nullable().optional(),
         leaseSession: leaseSessionSchema.optional(),
         message: z.string().optional(),
     }),
@@ -18,7 +18,7 @@ const publishPayloadSchema = z.discriminatedUnion('action', [
         collection: collectionSchema,
         id: z.string().min(1),
         at: z.iso.datetime({ offset: true }),
-        digest: z.string().nullable().optional(),
+        digest: z.string().min(1).nullable().optional(),
         leaseSession: leaseSessionSchema.optional(),
         message: z.string().optional(),
     }),
@@ -27,31 +27,6 @@ const publishPayloadSchema = z.discriminatedUnion('action', [
         scheduleId: z.string().min(1),
     }),
 ])
-
-function rethrowContentError(error: unknown): never {
-    const code =
-        error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-            ? error.code
-            : ''
-    const message =
-        error &&
-        typeof error === 'object' &&
-        'message' in error &&
-        typeof error.message === 'string'
-            ? error.message
-            : 'Content action failed.'
-
-    if (code === 'WORKSPACE_CONFLICT' || code === 'CONTENT_LEASE_HELD')
-        throw createError({ status: 409, statusText: message, message, cause: error })
-
-    if (code === 'CONTENT_NOT_FOUND')
-        throw createError({ status: 404, statusText: message, message, cause: error })
-
-    if (code === 'CONTENT_INVALID' || code === 'CONTENT_R0011')
-        throw createError({ status: 400, statusText: message, message, cause: error })
-
-    throw createError({ status: 500, statusText: message, message, cause: error })
-}
 
 async function validatePostGameReferences(id: string, digest: string) {
     const post = await content.collection('posts').get(id, { ref: 'draft' })
@@ -78,16 +53,10 @@ async function validatePostGameReferences(id: string, digest: string) {
 
 export default defineEventHandler(async (event) => {
     const session = await requireAdminSession(event)
-    const parsed = publishPayloadSchema.safeParse(await readBody(event))
-    if (!parsed.success) {
-        throw createError({
-            status: 400,
-            statusText: 'Invalid publish payload',
-            message: parsed.error.issues[0]?.message || 'Invalid publish payload.',
-        })
-    }
+    const input = await readValidatedJsonBody(event, publishPayloadSchema, {
+        invalidStatusText: 'Invalid publish payload',
+    })
 
-    const input = parsed.data
     try {
         if (input.action === 'unschedule') {
             await content.unschedule(input.scheduleId, {
@@ -107,6 +76,8 @@ export default defineEventHandler(async (event) => {
             digest = status.draft
         }
 
+        // Scheduled publishes are executed directly by content.publishDue() against the pinned digest,
+        // so post slug claiming/generation must run before pinning the expect digest for both publish and schedule.
         if (input.collection === 'posts' && digest) {
             const post = await validatePostGameReferences(input.id, digest)
             if (!post.issues?.length) digest = await preparePostSlug(post, input.leaseSession)
@@ -130,8 +101,6 @@ export default defineEventHandler(async (event) => {
         })
         return { ok: true, schedule }
     } catch (error) {
-        if (error && typeof error === 'object' && 'statusCode' in error) throw error
-
         rethrowContentError(error)
     }
 })

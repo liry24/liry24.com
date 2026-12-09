@@ -12,6 +12,7 @@ import { computed, ref, useId, watch } from 'vue'
 import type { VNode } from 'vue'
 
 import { UIcon } from '#components'
+import { useFormField } from '#imports'
 
 import { useUiIcons } from '../composables/icons'
 
@@ -39,7 +40,11 @@ defineSlots<{
 }>()
 
 const controlId = useId()
+const anchorSelector = computed(
+    () => `#${typeof globalThis.CSS?.escape === 'function' ? CSS.escape(controlId) : controlId}`,
+)
 const icons = useUiIcons()
+const { id: fieldId, ariaAttrs } = useFormField(props)
 const open = ref(false)
 const query = ref(props.displayLabel ?? '')
 const comboboxItems = computed(() =>
@@ -74,6 +79,7 @@ function handleQueryChange(next: string, details?: { composing?: boolean }) {
 function handleValueChange(next: unknown) {
     if (typeof next !== 'string' || !next) return
     emit('select', next)
+    query.value = props.items.find((item) => item.value === next)?.label ?? props.displayLabel ?? ''
     open.value = false
     emit('open-change', false)
 }
@@ -99,10 +105,12 @@ function handleValueChange(next: unknown) {
             :aria-disabled="disabled || undefined"
         >
             <ComboboxInput
+                :id="fieldId"
                 :name="name"
+                v-bind="ariaAttrs"
                 class="ui-combobox-input"
                 :placeholder="placeholder ?? 'Search…'"
-                :aria-invalid="invalid || undefined"
+                :aria-invalid="invalid || ariaAttrs?.['aria-invalid'] || undefined"
                 autocomplete="off"
             />
             <ComboboxTrigger
@@ -114,7 +122,7 @@ function handleValueChange(next: unknown) {
             </ComboboxTrigger>
         </div>
         <ComboboxContent
-            :anchor="`#${controlId}`"
+            :anchor="anchorSelector"
             :side-offset="4"
             class="ui-search-picker-results ui-combobox-results"
         >

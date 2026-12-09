@@ -12,6 +12,7 @@ const hasMeta = computed(() => Boolean(item.data.authoredAt || item.data.images.
     <EntryViewerModal
         v-model:open="open"
         :title="item.data.title"
+        description="Artwork details"
         :share-path="`/arts?open=${encodeURIComponent(item.data.slug)}`"
         :external-href="item.data.href"
         external-label="Open artwork"
@@ -20,7 +21,7 @@ const hasMeta = computed(() => Boolean(item.data.authoredAt || item.data.images.
             <slot />
         </template>
 
-        <template #media>
+        <template v-if="item.data.images.length" #media>
             <ArtCarousel :data="item.data.images" :title="item.data.title" />
         </template>
 

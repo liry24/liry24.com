@@ -1,33 +1,66 @@
 type PortfolioModel = Exclude<PortfolioCollectionName, 'gameStats'>
 
-type PortfolioDataGuards = {
-    [K in PortfolioModel]: (data: CollectionDocumentData) => data is PortfolioItem<K>['data']
+type HomeCollectionReaderMap = {
+    [K in PortfolioModel]: (
+        home: HomePortfolioResponse,
+    ) => PortfolioCollectionResponse<K> | undefined
 }
 
-const portfolioDataGuards: PortfolioDataGuards = {
-    works: (data): data is WorkData => 'style' in data,
-    arts: (data): data is ArtData => 'images' in data,
-    careers: (data): data is CareerData => 'company' in data,
-    skills: (data): data is SkillData => 'name' in data,
-    socials: (data): data is SocialData => 'label' in data,
+const readHomeCollection: HomeCollectionReaderMap = {
+    works: () => undefined,
+    arts: (home) => ({ items: home.arts, total: home.arts.length }),
+    careers: (home) => ({ items: home.careers, total: home.careers.length }),
+    skills: (home) => ({ items: home.skills, total: home.skills.length }),
+    socials: (home) => ({ items: home.socials, total: home.socials.length }),
 }
 
-const emptyPortfolioCollection = (): PortfolioCollectionResponse => ({ items: [], total: 0 })
+const isPortfolioCollectionResponse = <Name extends PortfolioModel>(
+    value: unknown,
+): value is PortfolioCollectionResponse<Name> =>
+    typeof value === 'object' &&
+    value !== null &&
+    'items' in value &&
+    Array.isArray(value.items) &&
+    'total' in value &&
+    typeof value.total === 'number'
+
+const isHomePortfolioResponse = (value: unknown): value is HomePortfolioResponse =>
+    typeof value === 'object' &&
+    value !== null &&
+    'arts' in value &&
+    Array.isArray(value.arts) &&
+    'socials' in value &&
+    Array.isArray(value.socials) &&
+    'careers' in value &&
+    Array.isArray(value.careers) &&
+    'skills' in value &&
+    Array.isArray(value.skills)
+
+const emptyPortfolioCollection = <
+    Name extends PortfolioModel,
+>(): PortfolioCollectionResponse<Name> => ({
+    items: [],
+    total: 0,
+})
 
 export const usePortfolioData = async <Name extends PortfolioModel>(model: Name) => {
     const path: `/api/portfolio/${PortfolioModel}` = `/api/portfolio/${model}`
-    const isModelData = portfolioDataGuards[model]
 
-    const asyncData = await useFetch<PortfolioCollectionResponse>(path, {
+    const asyncData = await useFetch<PortfolioCollectionResponse<Name>>(path, {
         key: `portfolio:${model}`,
-        default: emptyPortfolioCollection,
+        default: () => emptyPortfolioCollection<Name>(),
+        getCachedData(key, nuxtApp) {
+            const cached: unknown = nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]
+            if (isPortfolioCollectionResponse<Name>(cached)) return cached
+
+            const home: unknown = nuxtApp.payload.data['portfolio:home']
+            if (isHomePortfolioResponse(home)) return readHomeCollection[model](home)
+
+            return undefined
+        },
     })
 
-    const data = computed<Array<PortfolioItem<Name>>>(() =>
-        (asyncData.data.value?.items ?? []).flatMap((item) =>
-            isModelData(item.data) ? [{ id: item.id, data: item.data }] : [],
-        ),
-    )
+    const data = computed<Array<PortfolioItem<Name>>>(() => asyncData.data.value?.items ?? [])
 
     return {
         data,

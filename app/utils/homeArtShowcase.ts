@@ -63,9 +63,10 @@ export function advanceShowcaseTimer(
     deltaMs: number,
     intervalMs = HOME_ART_SHOWCASE_INTERVAL_MS,
 ): ShowcaseTimerStep {
-    if (intervalMs <= 0) return { elapsedMs: 0, progress: 0, shouldAdvance: false }
-    const safeElapsed = Math.max(0, elapsedMs)
-    const safeDelta = Math.max(0, deltaMs)
+    if (!Number.isFinite(intervalMs) || intervalMs <= 0)
+        return { elapsedMs: 0, progress: 0, shouldAdvance: false }
+    const safeElapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0
+    const safeDelta = Number.isFinite(deltaMs) ? Math.max(0, deltaMs) : 0
     const nextElapsed = safeElapsed + safeDelta
     if (nextElapsed >= intervalMs) return { elapsedMs: 0, progress: 0, shouldAdvance: true }
     return {

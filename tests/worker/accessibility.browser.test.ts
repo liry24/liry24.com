@@ -301,7 +301,7 @@ test.runIf(process.env.LIRY24_TEST_ACCESSIBILITY_BROWSER === 'true')(
 
                 await publishOptions.click()
                 await auditPage.getByRole('menuitem', { name: 'Save draft' }).click()
-                await editor.getByRole('alert').first().waitFor()
+                await editor.locator('[data-slot="error"]').first().waitFor()
                 await scan('post-validation')
 
                 await publishOptions.click()

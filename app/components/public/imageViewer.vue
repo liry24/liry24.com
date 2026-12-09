@@ -7,20 +7,7 @@ const { src, alt } = defineProps<Props>()
 
 const appConfig = useAppConfig()
 const open = defineModel<boolean>('open', { default: false })
-let returnFocus: FocusableElement | null = null
-watch(
-    open,
-    (value) => {
-        if (value && import.meta.client) returnFocus = captureActiveFocus()
-    },
-    { immediate: true },
-)
-const restoreFocus = (event: Event) => {
-    if (returnFocus?.isConnected) {
-        event.preventDefault()
-        returnFocus.focus()
-    }
-}
+const { restoreFocus } = useViewerModal(open)
 </script>
 
 <template>
@@ -28,6 +15,7 @@ const restoreFocus = (event: Event) => {
         v-model:open="open"
         fullscreen
         :title="alt || 'Image preview'"
+        description="Full-screen image preview"
         :content="{ onCloseAutoFocus: restoreFocus }"
         :ui="{ content: 'bg-black/92 backdrop-blur-xs divide-y-0' }"
     >

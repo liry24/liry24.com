@@ -8,13 +8,12 @@ import {
     ComboboxList,
 } from '@ui-sdk/vue/combobox'
 import { computed, ref, shallowRef, useId, watch } from 'vue'
+import type { VNode } from 'vue'
 
-import { UIcon } from '#components'
+import { UButton, UIcon, UModal } from '#components'
 
 import { useUiIcons } from '../composables/icons'
 import type { DialogFinalFocus } from '../types'
-import UiButton from './Button.vue'
-import UiDialog from './Dialog.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 const { title, label, load, finalFocus, placeholder, minQueryText, emptyText } = defineProps<{
@@ -31,6 +30,9 @@ const { title, label, load, finalFocus, placeholder, minQueryText, emptyText } =
     emptyText?: string
 }>()
 const emit = defineEmits<{ select: [value: string] }>()
+defineSlots<{
+    item?: (props: { value: string }) => Array<VNode>
+}>()
 
 const inputId = useId()
 const icons = useUiIcons()
@@ -54,6 +56,7 @@ const { state, setQuery, reload } = useAsyncOptions(
     { debounce: 280, minLength: 2 },
 )
 const visibleItems = computed(() => {
+    if (inputQuery.value.trim() !== state.value.query.trim()) return []
     if (state.value.status === 'loading') return partialItems.value
     return state.value.status === 'idle' ? state.value.items : []
 })
@@ -70,6 +73,22 @@ watch(
     { flush: 'sync' },
 )
 
+function handleOpenAutoFocus(event: Event) {
+    const input = document.getElementById(inputId)
+    if (input) {
+        event.preventDefault()
+        input.focus()
+    }
+}
+
+function handleCloseAutoFocus(event: Event) {
+    const target = typeof finalFocus === 'function' ? finalFocus() : null
+    if (target) {
+        event.preventDefault()
+        target.focus()
+    }
+}
+
 function search(query: string, details?: { composing?: boolean }) {
     inputQuery.value = query
     if (!open.value || details?.composing) return
@@ -85,64 +104,73 @@ function select(value: unknown) {
 </script>
 
 <template>
-    <UiDialog
+    <UModal
         v-model:open="open"
         :title="title"
-        size="sm"
-        overflow="visible"
-        close-label="Close search"
-        :initial-focus="`#${inputId}`"
-        :final-focus="finalFocus"
+        :ui="{
+            content: 'sm:max-w-lg overflow-visible',
+            body: 'overflow-visible',
+        }"
+        :content="{
+            onOpenAutoFocus: handleOpenAutoFocus,
+            onCloseAutoFocus: handleCloseAutoFocus,
+        }"
     >
-        <div class="ui-search-picker-body">
-            <Combobox
-                :items="visibleItems"
-                :query="inputQuery"
-                :status="state.status"
-                :filter="false"
-                :auto-highlight="true"
-                @query-change="search"
-                @value-change="select"
-            >
-                <div class="ui-search-picker-field">
-                    <UIcon
-                        :name="icons.search"
-                        class="ui-icon ui-search-picker-icon"
-                        aria-hidden="true"
-                    />
-                    <ComboboxInput
-                        :id="inputId"
-                        class="ui-input ui-search-picker-input"
-                        type="search"
-                        :aria-label="label"
-                        :placeholder="placeholder ?? 'Search'"
-                    />
+        <template #body>
+            <div class="ui-search-picker-body">
+                <Combobox
+                    :items="visibleItems"
+                    :query="inputQuery"
+                    :status="state.status"
+                    :filter="false"
+                    :auto-highlight="true"
+                    @query-change="search"
+                    @value-change="select"
+                >
+                    <div class="ui-search-picker-field">
+                        <UIcon
+                            :name="icons.search"
+                            class="ui-icon ui-search-picker-icon"
+                            aria-hidden="true"
+                        />
+                        <ComboboxInput
+                            :id="inputId"
+                            class="ui-input ui-search-picker-input"
+                            type="search"
+                            :aria-label="label"
+                            :placeholder="placeholder ?? 'Search'"
+                        />
+                    </div>
+                    <ComboboxContent class="ui-search-picker-results">
+                        <ComboboxList class="ui-search-picker-list">
+                            <ComboboxItem
+                                v-for="item in visibleItems"
+                                :key="item.value"
+                                :value="item.value"
+                                :label="item.label"
+                                class="ui-search-picker-item"
+                            >
+                                <slot name="item" :value="item.value">{{ item.label }}</slot>
+                            </ComboboxItem>
+                        </ComboboxList>
+                    </ComboboxContent>
+                </Combobox>
+                <p v-if="state.status === 'loading'" role="status" class="text-muted text-xs">
+                    Searching…
+                </p>
+                <div v-else-if="state.status === 'error'" class="ui-search-picker-status">
+                    <p role="alert" class="text-error text-xs">Could not load search results.</p>
+                    <UButton size="xs" variant="outline" color="neutral" @click="reload()">
+                        Retry
+                    </UButton>
                 </div>
-                <ComboboxContent class="ui-search-picker-results">
-                    <ComboboxList class="ui-search-picker-list">
-                        <ComboboxItem
-                            v-for="item in visibleItems"
-                            :key="item.value"
-                            :value="item.value"
-                            :label="item.label"
-                            class="ui-search-picker-item"
-                        >
-                            <slot name="item" :value="item.value">{{ item.label }}</slot>
-                        </ComboboxItem>
-                    </ComboboxList>
-                </ComboboxContent>
-            </Combobox>
-            <p v-if="state.status === 'loading'" role="status" class="ui-description">Searching…</p>
-            <div v-else-if="state.status === 'error'" class="ui-search-picker-status">
-                <p role="alert" class="ui-error">Could not load search results.</p>
-                <UiButton size="sm" @click="reload()">Retry</UiButton>
+                <p v-else-if="state.query.trim().length < 2" class="text-muted text-xs">
+                    {{ minQueryText ?? 'Enter at least two characters.' }}
+                </p>
+                <p v-else-if="!state.items.length" role="status" class="text-muted text-xs">
+                    {{ emptyText ?? 'No results found.' }}
+                </p>
             </div>
-            <p v-else-if="state.query.trim().length < 2" class="ui-description">
-                {{ minQueryText ?? 'Enter at least two characters.' }}
-            </p>
-            <p v-else-if="!state.items.length" role="status" class="ui-description">
-                {{ emptyText ?? 'No results found.' }}
-            </p>
-        </div>
-    </UiDialog>
+        </template>
+    </UModal>
 </template>

@@ -16,9 +16,8 @@ const primaryUid = ref<string>()
 const saving = ref(false)
 const uploading = ref(false)
 const busy = computed(() => saving.value || uploading.value)
-const errorMessage = ref('')
 const errors = ref<Record<string, string>>({})
-const summary = useTemplateRef('summary')
+const fieldset = useTemplateRef<HTMLFieldSetElement>('fieldset')
 
 watch(open, (value) => {
     if (!value || !props.item) return
@@ -27,22 +26,11 @@ watch(open, (value) => {
     primaryUid.value = metricsDraft.value.find(
         (metric) => metric.key === props.item?.data.primaryMetric,
     )?.uid
-    errorMessage.value = ''
     errors.value = {}
 })
 
-function existingKeysExcept(uid: string): ReadonlySet<string> {
-    return new Set(
-        metricsDraft.value
-            .filter((item) => item.uid !== uid)
-            .map((item) => item.key.trim())
-            .filter(Boolean),
-    )
-}
-
 function addMetric() {
-    const existingKeys = new Set(metricsDraft.value.map((item) => item.key.trim()).filter(Boolean))
-    const next = createMetricDraft(existingKeys)
+    const next = createMetricDraft(existingMetricKeysExcept(metricsDraft.value))
     metricsDraft.value.push(next)
     if (!primaryUid.value) primaryUid.value = next.uid
 }
@@ -57,24 +45,13 @@ function removeMetric(uid: string) {
 }
 
 async function showErrors(message: string, fields: Record<string, string> = {}) {
-    errorMessage.value = message
     errors.value = fields
-    await nextTick()
-    const invalid = summary.value?.el
-        ?.closest('form')
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-    if (invalid) {
-        const details = invalid.closest('details')
-        if (details) details.open = true
-        invalid.focus()
-        if (document.activeElement === invalid) return
-    }
-    summary.value?.focus()
+    toastAdminError(message, 'Could not save game settings.')
+    await focusFirstInvalidField(fieldset.value)
 }
 
 async function save() {
     if (!props.item || !game.value || busy.value) return
-    errorMessage.value = ''
     errors.value = {}
 
     const collected = collectAdminGameMetrics(metricsDraft.value, primaryUid.value)
@@ -93,7 +70,14 @@ async function save() {
             metrics: collected.metrics,
         }
         const [error] = await submitForm('game', { id: props.item.id, data: payload })
-        if (error) failed = { message: error.message, fields: fieldErrors(error) }
+        if (error) {
+            failed = {
+                message: error.message,
+                fields: mapGameMetricServerErrors(fieldErrors(error), metricsDraft.value, {
+                    metricsSourcePrefix: 'data.metrics',
+                }),
+            }
+        }
     } catch (error) {
         failed = { message: adminErrorMessage(error, 'Could not save game settings.') }
     } finally {
@@ -121,11 +105,7 @@ async function save() {
         :final-focus="finalFocus"
         @submit="save"
     >
-        <UiAlert v-if="errorMessage" ref="summary" class="mb-4 w-full" tabindex="-1">
-            {{ errorMessage }}
-        </UiAlert>
-
-        <fieldset v-if="open && game" :disabled="busy" class="grid min-w-0 gap-5">
+        <fieldset v-if="open && game" ref="fieldset" :disabled="busy" class="grid min-w-0 gap-5">
             <div class="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-start">
                 <div>
                     <p class="text-sm font-medium">{{ game.name }}</p>
@@ -144,7 +124,7 @@ async function save() {
                     @update:model-value="game.icon = $event[0]"
                     @busy="uploading = $event"
                 />
-                <p class="ui-description">
+                <p class="text-muted text-xs">
                     Shown in post mentions and admin game lists instead of the IGDB cover.
                 </p>
             </div>
@@ -152,38 +132,44 @@ async function save() {
             <section class="grid gap-3" aria-label="Game metrics">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 class="text-sm font-semibold">Metrics</h3>
-                    <UiButton type="button" :disabled="busy" @click="addMetric">
-                        <Icon name="mingcute:add-line" aria-hidden="true" />
+                    <UButton
+                        type="button"
+                        variant="outline"
+                        color="neutral"
+                        icon="mingcute:add-line"
+                        :disabled="busy"
+                        @click="addMetric"
+                    >
                         Add metric
-                    </UiButton>
+                    </UButton>
                 </div>
 
-                <p v-if="!metricsDraft.length" class="ui-description">
+                <p v-if="!metricsDraft.length" class="text-muted text-xs">
                     No metrics configured yet. Add metrics here or directly when creating a stat
                     period.
                 </p>
 
-                <p v-if="errors['gameConfig.metrics']" class="ui-error" role="alert">
+                <p v-if="errors['gameConfig.metrics']" class="text-error text-xs" role="alert">
                     {{ errors['gameConfig.metrics'] }}
                 </p>
 
-                <UiCard
+                <UCard
                     v-for="(metricDraft, index) in metricsDraft"
                     :key="metricDraft.uid"
-                    class="p-3"
+                    :ui="{ body: 'p-3 sm:p-3' }"
                 >
                     <AdminEntryGameMetricConfigFields
                         v-model="metricsDraft[index]!"
                         :locked="isGameMetricLocked(meta, metricDraft.key)"
                         :is-primary="primaryUid === metricDraft.uid"
-                        :existing-keys="existingKeysExcept(metricDraft.uid)"
+                        :existing-keys="existingMetricKeysExcept(metricsDraft, metricDraft.uid)"
                         :errors="errors"
                         :error-prefix="`gameConfig.metrics.${metricDraft.uid}`"
                         :disabled="busy"
                         @set-primary="togglePrimary(metricDraft.uid)"
                         @remove="removeMetric(metricDraft.uid)"
                     />
-                </UiCard>
+                </UCard>
             </section>
         </fieldset>
     </UiFormDialog>

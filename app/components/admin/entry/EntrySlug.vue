@@ -1,10 +1,11 @@
 <script setup lang="ts">
 const model = defineModel<string>()
 const manual = defineModel<boolean>('manual', { required: true })
-withDefaults(defineProps<{ label?: string; name?: string; error?: string }>(), {
-    label: 'Slug',
-    name: 'data.slug',
-})
+const {
+    label = 'Slug',
+    name = 'data.slug',
+    error,
+} = defineProps<{ label?: string; name?: string; error?: string }>()
 </script>
 
 <template>

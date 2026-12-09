@@ -1,7 +1,8 @@
 export type AdminMediaFolder = 'posts' | 'works' | 'arts' | 'art-depths' | 'games' | 'uploads'
 
 export const useAdminMediaUpload = (folder: MaybeRefOrGetter<AdminMediaFolder>) => {
-    const uploading = ref(false)
+    const activeUploads = ref(0)
+    const uploading = computed(() => activeUploads.value > 0)
 
     const uploadImage = async (file: File): Promise<MediaReference> => {
         const body = new FormData()
@@ -17,25 +18,21 @@ export const useAdminMediaUpload = (folder: MaybeRefOrGetter<AdminMediaFolder>) 
         file: File,
         options?: { successTitle?: string; fallbackError?: string },
     ): Promise<MediaReference | undefined> => {
-        if (uploading.value) return undefined
         const toast = useToast()
-        uploading.value = true
+        activeUploads.value += 1
         try {
             const media = await uploadImage(file)
             if (options?.successTitle) toast.add({ title: options.successTitle, color: 'success' })
             return media
         } catch (error) {
-            toast.add({
-                title: 'Upload failed',
-                description: adminErrorMessage(
-                    error,
-                    options?.fallbackError ?? 'Could not upload image.',
-                ),
-                color: 'error',
-            })
+            toastAdminError(
+                error,
+                options?.fallbackError ?? 'Could not upload image.',
+                'Upload failed',
+            )
             return undefined
         } finally {
-            uploading.value = false
+            activeUploads.value = Math.max(0, activeUploads.value - 1)
         }
     }
 

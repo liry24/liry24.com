@@ -1,6 +1,5 @@
 <script setup lang="ts">
-const { sessions, busy, failure, current, refresh, revoke, revokeOthers, signOut } =
-    useAdminSessions()
+const { sessions, busy, current, refresh, revoke, revokeOthers, signOut } = useAdminSessions()
 const { isLocalAdmin } = useAppSession()
 const devices = computed(() =>
     sessions.value.map((session) => ({ session, ...adminSessionDevice(session.userAgent) })),
@@ -21,21 +20,11 @@ const devices = computed(() =>
             />
         </div>
 
-        <UAlert
-            v-if="failure"
-            role="alert"
-            :title="failure"
-            color="error"
-            variant="subtle"
-            class="mb-4"
-        />
         <p class="text-muted mb-2 text-sm">
             Updated shows when the session was renewed, not your last activity.
         </p>
         <p v-if="busy && !sessions.length" class="text-muted text-sm">Loading sessions…</p>
-        <p v-else-if="!sessions.length && !failure" class="text-muted text-sm">
-            No active sessions.
-        </p>
+        <p v-else-if="!sessions.length" class="text-muted text-sm">No active sessions.</p>
 
         <ul class="divide-muted w-full divide-y">
             <li

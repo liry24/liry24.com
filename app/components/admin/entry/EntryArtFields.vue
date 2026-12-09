@@ -3,12 +3,7 @@ const data = defineModel<AdminEntryData>({ required: true })
 defineProps<{ errors: Record<string, string>; busy: boolean }>()
 defineEmits<{ busy: [busy: boolean] }>()
 
-const {
-    generating,
-    error: depthError,
-    generateAndUploadFromFile,
-    generateAndUploadFromMedia,
-} = useAdminArtDepth()
+const { generating, generateAndUploadFromFile, generateAndUploadFromMedia } = useAdminArtDepth()
 
 const uploadedFiles = new Map<string, File>()
 let depthToken = 0
@@ -93,7 +88,10 @@ defineExpose({ waitForDepth })
 
 <template>
     <div class="grid items-start gap-5 sm:grid-cols-[1.2fr_0.8fr]">
-        <section class="ui-card grid gap-3 p-4" aria-label="Gallery">
+        <section
+            class="border-default bg-default grid min-w-0 gap-3 rounded-lg border p-4"
+            aria-label="Gallery"
+        >
             <AdminEntryImages
                 :model-value="data.images ?? []"
                 label="Gallery images"
@@ -106,7 +104,7 @@ defineExpose({ waitForDepth })
                 @uploaded="handleUploaded"
                 @busy="$emit('busy', $event)"
             />
-            <p class="ui-description">
+            <p class="text-muted text-xs">
                 The first image is used on the public gallery and home page.
             </p>
             <div
@@ -126,9 +124,6 @@ defineExpose({ waitForDepth })
                     </span>
                     <span v-else-if="firstImage.depth" class="text-toned">
                         Parallax depth map ready
-                    </span>
-                    <span v-else-if="depthError" class="text-error">
-                        {{ depthError }}
                     </span>
                     <span v-else class="text-muted"> No parallax depth map yet </span>
                 </div>

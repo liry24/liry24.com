@@ -32,12 +32,7 @@ export default defineNuxtConfig({
 
     devtools: { enabled: true, timeline: { enabled: false } },
 
-    css: [
-        '~/assets/css/main.css',
-        '~/assets/css/cursor.css',
-        '~/assets/css/sentence.css',
-        '~/assets/css/squircle.css',
-    ],
+    css: ['~/assets/css/main.css'],
 
     imports: { presets: [{ from: 'cn', imports: ['cn'] }] },
 
@@ -173,7 +168,6 @@ export default defineNuxtConfig({
                 '@unhead/schema-org/vue',
                 '@comark/vue',
                 'comark-ui/vue/lazy',
-                '@yeger/vue-masonry-wall',
                 '@tanstack/charts',
                 '@tanstack/charts/scales/linear',
                 '@tanstack/charts/scales/point',
@@ -201,6 +195,9 @@ export default defineNuxtConfig({
         '/admin/**': {
             appMiddleware: 'admin',
             appLayout: 'admin',
+            headers: { 'cache-control': 'private, no-store' },
+        },
+        '/api/admin/**': {
             headers: { 'cache-control': 'private, no-store' },
         },
     },
@@ -361,7 +358,7 @@ export default defineNuxtConfig({
                 weights: [400, 700],
                 provider: 'google',
                 preload: false,
-                global: false,
+                global: true,
             },
             {
                 name: 'Instrument Serif',
@@ -378,6 +375,13 @@ export default defineNuxtConfig({
     site: {
         url: baseURL,
         name: title,
+    },
+
+    ogImage: {
+        defaults: {
+            width: 1200,
+            height: 630,
+        },
     },
 
     ui: {

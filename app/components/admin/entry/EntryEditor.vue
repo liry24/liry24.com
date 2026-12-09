@@ -18,8 +18,7 @@ const saving = ref(false)
 const uploading = ref(false)
 const busy = computed(() => saving.value || uploading.value)
 const errors = ref<Record<string, string>>({})
-const formError = ref('')
-const summary = useTemplateRef('summary')
+const fieldset = useTemplateRef<HTMLFieldSetElement>('fieldset')
 const stats = useTemplateRef('stats')
 const artFields = useTemplateRef('artFields')
 const manualSlug = ref(false)
@@ -43,11 +42,10 @@ let hydratingEntry = false
 watch(open, (value) => {
     if (value) {
         hydratingEntry = true
-        data.value = { ...(props.item?.data ?? props.initialData) }
+        data.value = structuredClone(toRaw(props.item?.data ?? props.initialData ?? {}))
         manualSlug.value = false
         if (props.model === 'works') data.value.style ??= 'small'
         errors.value = {}
-        formError.value = ''
         void nextTick().then(() => {
             hydratingEntry = false
         })
@@ -68,24 +66,13 @@ function openIcon(event: MouseEvent) {
 }
 
 async function showErrors(message: string, fields: Record<string, string> = {}) {
-    formError.value = message
     errors.value = fields
-    await nextTick()
-    const invalid = summary.value?.el
-        ?.closest('form')
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-    if (invalid) {
-        const details = invalid.closest('details')
-        if (details) details.open = true
-        invalid.focus()
-        if (document.activeElement === invalid) return
-    }
-    summary.value?.focus()
+    toastAdminError(message, 'Could not save draft.')
+    await focusFirstInvalidField(fieldset.value)
 }
 
 async function save() {
     if (busy.value) return
-    formError.value = ''
     errors.value = {}
     const { order: _order, ...payload } = { ...data.value }
     const key = slugKey.value
@@ -146,7 +133,16 @@ async function save() {
         if (lease.sessionId) submission.leaseSession = lease.sessionId
         if (gameConfig) submission.gameConfig = gameConfig
         const [error] = await submitForm(meta.value.endpoint, submission)
-        if (error) failed = { message: error.message, fields: fieldErrors(error) }
+        if (error) {
+            const rawFields = fieldErrors(error)
+            failed = {
+                message: error.message,
+                fields:
+                    props.model === 'gameStats'
+                        ? (stats.value?.mapServerErrors(rawFields) ?? rawFields)
+                        : rawFields,
+            }
+        }
     } catch (error) {
         failed = { message: adminErrorMessage(error, 'Could not save draft.') }
     } finally {
@@ -173,27 +169,14 @@ async function save() {
         :final-focus="finalFocus"
         @submit="save"
     >
-        <UiAlert
-            v-if="lease.lockedByOther.value"
-            class="mb-4 flex flex-wrap items-center justify-between gap-2"
-        >
-            <span>
-                {{ lease.holder.value?.user.name || 'Another editor session' }} currently holds the
-                edit lock.
-            </span>
-            <UButton
-                label="Take over editing"
-                size="xs"
-                variant="outline"
-                color="neutral"
-                :loading="lease.takingOver.value"
-                @click="lease.takeover()"
-            />
-        </UiAlert>
-        <UiAlert v-if="formError" ref="summary" class="mb-4" tabindex="-1">
-            {{ formError }}
-        </UiAlert>
-        <fieldset v-if="open" :disabled="busy" class="min-w-0">
+        <AdminLeaseBanner
+            :locked="lease.lockedByOther.value"
+            :holder-name="lease.holder.value?.user.name"
+            :taking-over="lease.takingOver.value"
+            class="mb-4"
+            @takeover="lease.takeover()"
+        />
+        <fieldset v-if="open" ref="fieldset" :disabled="busy" class="min-w-0">
             <AdminEntryWorkFields
                 v-if="model === 'works'"
                 v-model="data"
@@ -237,6 +220,7 @@ async function save() {
                 :catalog-items="catalogItems"
                 :catalog-meta="catalogMeta"
                 @busy="uploading = $event"
+                @dirty="lease.markInput()"
             />
             <AdminEntrySlug
                 v-if="hasSlug"

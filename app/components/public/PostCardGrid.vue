@@ -8,15 +8,23 @@ const {
     headingLevel?: 'h2' | 'h3'
     shareFirstCards?: boolean
 }>()
+
+const linkPurposeId = useId()
+const postCards = computed(() =>
+    posts.map((post) => ({
+        post,
+        tags: post.tags.filter((tag): tag is string => tag !== null),
+    })),
+)
 </script>
 
 <template>
     <div class="@container">
         <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2 @xl:gap-5">
-            <span id="post-link-purpose" hidden>(article)</span>
+            <span :id="linkPurposeId" hidden>(article)</span>
 
             <article
-                v-for="(post, index) in posts"
+                v-for="({ post, tags }, index) in postCards"
                 :key="post.id"
                 :data-shared-post-card="shareFirstCards && index < 4 ? '' : undefined"
                 :style="
@@ -28,7 +36,7 @@ const {
             >
                 <NuxtLink
                     :to="`/posts/${post.slug}`"
-                    :aria-labelledby="`post-title-${post.slug} post-link-purpose`"
+                    :aria-labelledby="`post-title-${post.slug} ${linkPurposeId}`"
                     class="absolute inset-0 -z-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2"
                 />
 
@@ -57,8 +65,8 @@ const {
                         class="text-muted mr-1 font-mono text-xs leading-none text-nowrap tabular-nums"
                     />
                     <span
-                        v-for="(tag, index) in post.tags.filter((tag) => tag !== null)"
-                        :key="`tag-${index}`"
+                        v-for="(tag, tagIndex) in tags"
+                        :key="`tag-${tagIndex}`"
                         class="text-muted before:text-muted/70 font-mono text-xs before:mr-0.5 before:content-['#']"
                     >
                         {{ tag }}

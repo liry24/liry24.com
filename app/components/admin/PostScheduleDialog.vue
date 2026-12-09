@@ -2,22 +2,17 @@
 import type { ContentSchedule } from 'vite-hub/content'
 
 const open = defineModel<boolean>('open', { required: true })
-const props = withDefaults(
-    defineProps<{
-        schedules?: Array<ContentSchedule>
-        busy?: boolean
-        saving?: boolean
-        error?: string
-        finalFocus?: () => HTMLElement | null
-    }>(),
-    {
-        schedules: () => [],
-        busy: false,
-        saving: false,
-        error: '',
-        finalFocus: undefined,
-    },
-)
+const {
+    schedules = [],
+    busy = false,
+    saving = false,
+    finalFocus,
+} = defineProps<{
+    schedules?: Array<ContentSchedule>
+    busy?: boolean
+    saving?: boolean
+    finalFocus?: () => HTMLElement | null
+}>()
 const emit = defineEmits<{
     schedule: [at: string]
     unschedule: [scheduleId: string]
@@ -25,16 +20,20 @@ const emit = defineEmits<{
 
 const localInput = ref('')
 const validationError = ref('')
-const displayError = computed(() => validationError.value || props.error)
 
-watch(open, (value) => {
-    if (!value) return
-    validationError.value = ''
-    localInput.value = defaultScheduleLocalInput()
-})
+watch(
+    () => [open.value, schedules.length] as const,
+    ([isOpen, count], previous) => {
+        if (!isOpen) return
+        if (!previous?.[0] || (count === 0 && previous[1] > 0)) {
+            validationError.value = ''
+            localInput.value = defaultScheduleLocalInput()
+        }
+    },
+)
 
 const handleSubmit = () => {
-    if (props.schedules.length > 0) return
+    if (schedules.length > 0) return
 
     validationError.value = ''
     const at = toIsoFromLocalInput(localInput.value)
@@ -59,15 +58,21 @@ const handleSubmit = () => {
         @submit="handleSubmit"
     >
         <div class="grid gap-4">
-            <UiAlert v-if="displayError">{{ displayError }}</UiAlert>
-            <UiField
+            <UFormField
                 v-if="!schedules.length"
                 label="Schedule at"
                 description="Use your local time."
+                :error="validationError || undefined"
                 required
             >
-                <UiInput v-model="localInput" type="datetime-local" :disabled="busy" required />
-            </UiField>
+                <UInput
+                    v-model="localInput"
+                    type="datetime-local"
+                    :disabled="busy"
+                    required
+                    class="w-full"
+                />
+            </UFormField>
             <ul v-if="schedules.length" class="border-default divide-default divide-y border-t">
                 <li
                     v-for="entry in schedules"
@@ -78,14 +83,15 @@ const handleSubmit = () => {
                         <NuxtTime :datetime="entry.at" date-style="medium" time-style="short" />
                         · {{ entry.status }}
                     </span>
-                    <UiButton
+                    <UButton
+                        type="button"
                         variant="ghost"
                         color="error"
                         :disabled="busy"
                         @click="emit('unschedule', entry.id)"
                     >
                         Cancel schedule
-                    </UiButton>
+                    </UButton>
                 </li>
             </ul>
         </div>

@@ -52,14 +52,10 @@ function orderChanges(
 
 export default defineEventHandler(async (event) => {
     const session = await requireAdminSession(event)
-    if (!event.req.headers.get('content-type')?.startsWith('application/json'))
-        throw createError({ status: 415, statusText: 'JSON required' })
-
-    const parsed = payloadSchema.safeParse(await readBody(event))
-    if (!parsed.success) throw createError({ status: 400, statusText: 'Invalid reorder payload.' })
-
-    event.res.headers.set('Cache-Control', 'private, no-store')
-    const input = parsed.data
+    const input = await readValidatedJsonBody(event, payloadSchema, {
+        requireJsonContentType: true,
+        invalidStatusText: 'Invalid reorder payload.',
+    })
 
     if (input.model === 'games') {
         const catalog = gameCatalog()
@@ -78,11 +74,17 @@ export default defineEventHandler(async (event) => {
         history.head({ ref: contentSchedulesRef }),
     ])
     const published = draft ? null : await history.head({ ref: 'published' })
-    const { items, schedules } = await listAdminCollection(input.model)
+    const revision = draft ?? published
+    const [docs, schedules] = await Promise.all([
+        revision ? listCollectionByName(input.model, 'draft', revision.id) : Promise.resolve([]),
+        content.schedules({ collection: input.model }),
+    ])
+    const items = docs
+        .slice()
+        .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
     const changes = orderChanges(items, input)
     if (!changes.length) return { ok: true }
 
-    const revision = draft ?? published
     if (!revision) throw orderConflict()
 
     const scheduledIds = new Set(

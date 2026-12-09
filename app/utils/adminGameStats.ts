@@ -182,40 +182,28 @@ export function collectAdminGameMetrics(
     return { metrics, primaryMetric, keyByUid, errors }
 }
 
-export function collectAdminStatValues(
-    metrics: Array<GameMetric>,
-    drafts: Record<string, AdminStatDraft>,
-) {
-    const values: Array<AdminStatValue> = []
-    const errors: Record<string, string> = {}
-    const keys = new Set(metrics.map((metric) => metric.key))
-    if (Object.keys(drafts).some((key) => !keys.has(key)))
-        errors['data.values'] = 'Remove unavailable metrics before saving.'
-
-    for (const metric of metrics) {
-        const draft = drafts[metric.key]
-        if (!draft) continue
-        const input = draft.number.trim()
-        const label = draft.label?.trim() || undefined
-        const color = draft.color?.trim() || undefined
-        const image = draft.image
-        const path = `data.values.${metric.key}`
-        if (!input) {
-            if (label || color || image) errors[path] = 'Enter a value to use the display settings.'
-            continue
-        }
-        const value = Number(input)
-        if (
-            !numericInputPattern.test(input) ||
-            gameValueIssues([metric], [{ key: metric.key, value }]).length
-        )
-            errors[path] = metricValueErrorMessage(metric.format)
-
-        if (color && !gameColorPattern.test(color))
-            errors[`${path}.color`] = 'Use a hex color such as #2563EB.'
-        values.push({ key: metric.key, value, label, color, image })
+export function gameCatalogToSearchResult(item: GameCatalogItem): GameSearchResult {
+    return {
+        id: item.id,
+        igdbId: item.data.igdbId,
+        slug: item.data.slug,
+        name: item.data.name,
+        cover: item.data.cover ?? null,
+        icon: item.data.icon ?? null,
     }
-    return { values, errors }
+}
+
+export function existingMetricKeysExcept(
+    drafts: ReadonlyArray<AdminMetricDraft>,
+    excludeUid?: string,
+): ReadonlySet<string> {
+    const keys = new Set<string>()
+    for (const item of drafts) {
+        if (item.uid === excludeUid) continue
+        const key = item.key.trim()
+        if (key) keys.add(key)
+    }
+    return keys
 }
 
 export function collectAdminStatValuesByUid(
@@ -268,4 +256,70 @@ export function spliceGroupOrder(
         if (!memberSet.has(id)) return id
         return nextGroupIds[cursor++] ?? id
     })
+}
+
+export function mapGameMetricServerErrors(
+    fields: Record<string, string>,
+    metricsDraft: ReadonlyArray<AdminMetricDraft>,
+    options: {
+        metricsSourcePrefix?: 'data.metrics' | 'gameConfig.metrics'
+        submittedValues?: ReadonlyArray<{ key: string }>
+    } = {},
+) {
+    const metricsPrefix = options.metricsSourcePrefix ?? 'gameConfig.metrics'
+    const uidByMetricKey = new Map(metricsDraft.map((metric) => [metric.key.trim(), metric.uid]))
+    const mapped: Record<string, string> = {}
+
+    for (const [path, message] of Object.entries(fields)) {
+        if (path === metricsPrefix) {
+            mapped['gameConfig.metrics'] = message
+            continue
+        }
+        if (path.startsWith(`${metricsPrefix}.`)) {
+            const rest = path.slice(metricsPrefix.length + 1)
+            const parts = rest.split('.')
+            const metricIndex = Number(parts[0])
+            const metric = Number.isInteger(metricIndex) ? metricsDraft[metricIndex] : undefined
+            if (metric) {
+                if (parts[1] === 'positions' && parts.length >= 3) {
+                    const posIndex = Number(parts[2])
+                    const position = Number.isInteger(posIndex)
+                        ? metric.positions[posIndex]
+                        : undefined
+                    if (position) {
+                        const tail = parts.slice(3).join('.')
+                        mapped[
+                            tail
+                                ? `gameConfig.metrics.${metric.uid}.positions.${position.uid}.${tail}`
+                                : `gameConfig.metrics.${metric.uid}.positions.${position.uid}`
+                        ] = message
+                        continue
+                    }
+                }
+                const tail = parts.slice(1).join('.')
+                mapped[
+                    tail
+                        ? `gameConfig.metrics.${metric.uid}.${tail}`
+                        : `gameConfig.metrics.${metric.uid}`
+                ] = message
+                continue
+            }
+        }
+        if (options.submittedValues && path.startsWith('data.values.')) {
+            const rest = path.slice('data.values.'.length)
+            const parts = rest.split('.')
+            const valueIndex = Number(parts[0])
+            const entry = Number.isInteger(valueIndex)
+                ? options.submittedValues[valueIndex]
+                : undefined
+            const uid = entry ? uidByMetricKey.get(entry.key) : undefined
+            if (uid) {
+                const tail = parts.slice(1).join('.')
+                mapped[tail ? `data.values.${uid}.${tail}` : `data.values.${uid}`] = message
+                continue
+            }
+        }
+        mapped[path] = message
+    }
+    return mapped
 }

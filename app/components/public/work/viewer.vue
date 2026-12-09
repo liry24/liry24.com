@@ -1,16 +1,11 @@
 <script setup lang="ts">
-import { LazyImageViewer } from '#components'
-
 const open = defineModel<boolean>('open', { default: false })
 
 const { item } = defineProps<{
     item: PortfolioItem<'works'>
 }>()
 
-const overlay = useOverlay()
-const imageViewer = overlay.create(LazyImageViewer)
-
-const imageSrc = computed(() => mediaUrl(item.data.image))
+const images = computed(() => (item.data.image ? [item.data.image] : []))
 const hostname = computed(() => {
     if (!item.data.href) return undefined
     try {
@@ -22,21 +17,14 @@ const hostname = computed(() => {
 const hasMeta = computed(() =>
     Boolean(item.data.category || item.data.price || item.data.authoredAt || hostname.value),
 )
-
-const openLightbox = () => {
-    if (!imageSrc.value) return
-    imageViewer.open({
-        src: imageSrc.value,
-        alt: item.data.title,
-    })
-}
 </script>
 
 <template>
     <EntryViewerModal
         v-model:open="open"
         :title="item.data.title"
-        :has-media="Boolean(imageSrc)"
+        description="Work details"
+        :has-media="images.length > 0"
         :share-path="`/works?open=${encodeURIComponent(item.data.slug)}`"
         :external-href="item.data.href"
         external-label="Visit project"
@@ -58,26 +46,12 @@ const openLightbox = () => {
             </span>
         </template>
 
-        <template v-if="imageSrc" #media>
-            <button
-                type="button"
-                data-testid="enlarge-work-image"
-                aria-label="Enlarge image"
-                class="group relative mx-auto block max-w-full cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4"
-                @click="openLightbox"
-            >
-                <NuxtImg
-                    :src="imageSrc"
-                    alt=""
-                    class="max-h-[54dvh] w-auto max-w-full rounded-xl object-contain sm:max-h-[60dvh] lg:max-h-[min(calc(100dvh-8rem),46rem)]"
-                />
-                <span
-                    aria-hidden="true"
-                    class="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex size-8 items-center justify-center rounded-lg bg-black/65 text-white opacity-0 backdrop-blur-xs transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
-                >
-                    <Icon name="mingcute:fullscreen-line" class="size-4" />
-                </span>
-            </button>
+        <template v-if="images.length" #media>
+            <ArtCarousel
+                :data="images"
+                :title="item.data.title"
+                enlarge-test-id="enlarge-work-image"
+            />
         </template>
 
         <template v-if="hasMeta" #meta>

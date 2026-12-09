@@ -28,6 +28,7 @@ import { onMounted, onUnmounted, shallowRef, useTemplateRef, watch, watchPostEff
 import type { VNode } from 'vue'
 
 import { UIcon } from '#components'
+import { useFormField } from '#imports'
 
 import { useUiIcons } from '../composables/icons'
 import { highlightMarkdown } from '../utils/markdown'
@@ -65,6 +66,7 @@ defineSlots<{
 const model = defineModel<string>({ required: true })
 const root = useTemplateRef('root')
 const icons = useUiIcons()
+const { id: fieldId, labelId, ariaAttrs } = useFormField()
 const controller = createTokenInputController()
 const normalize = (text: string) => (multiline ? text : text.replaceAll(/\r\n|[\r\n]/g, ' '))
 const codec: TokenCodec = {
@@ -113,9 +115,15 @@ function waitForMenuResults(event: KeyboardEvent) {
     }
 }
 
+let clearHighlights: (() => void) | undefined
+
 // The SDK handles shortcuts at document capture. Stop stale selections one phase earlier.
 onMounted(() => window.addEventListener('keydown', waitForMenuResults, true))
-onUnmounted(() => window.removeEventListener('keydown', waitForMenuResults, true))
+onUnmounted(() => {
+    window.removeEventListener('keydown', waitForMenuResults, true)
+    clearHighlights?.()
+    clearHighlights = undefined
+})
 
 function select(item: string, details: TriggerMenuSelectDetails) {
     const before = controller.editor.textBefore(details.match.end)
@@ -125,15 +133,22 @@ function select(item: string, details: TriggerMenuSelectDetails) {
 
 let highlighted = false
 watchPostEffect((onCleanup) => {
-    if (!multiline || !value.value.length) return
+    if (!multiline || !value.value.length) {
+        clearHighlights?.()
+        clearHighlights = undefined
+        return
+    }
 
-    const editor = root.value?.querySelector<HTMLElement>('[data-slot="token-input-editor"]')
+    const editor =
+        controller.editor.element ??
+        root.value?.querySelector<HTMLElement>('[data-slot="token-input-editor"]')
     if (!editor) return
 
-    let clear: (() => void) | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     const highlight = () => {
-        clear = highlightMarkdown(editor)
+        const nextClear = highlightMarkdown(editor)
+        clearHighlights?.()
+        clearHighlights = nextClear
     }
     if (highlighted) timer = setTimeout(highlight, 50)
     else {
@@ -142,7 +157,6 @@ watchPostEffect((onCleanup) => {
     }
     onCleanup(() => {
         clearTimeout(timer)
-        clear?.()
     })
 })
 </script>
@@ -165,7 +179,20 @@ watchPostEffect((onCleanup) => {
                 @beforeinput.capture="preventLineBreak"
             >
                 <template #render="{ props: editorProps }">
-                    <div v-bind="editorProps" :aria-multiline="multiline ? 'true' : 'false'" />
+                    <div
+                        v-bind="{ ...editorProps, ...ariaAttrs }"
+                        :id="
+                            fieldId ??
+                            (typeof editorProps.id === 'string' ? editorProps.id : undefined)
+                        "
+                        :aria-labelledby="
+                            labelId ??
+                            (typeof editorProps['aria-labelledby'] === 'string'
+                                ? editorProps['aria-labelledby']
+                                : undefined)
+                        "
+                        :aria-multiline="multiline ? 'true' : 'false'"
+                    />
                 </template>
             </TokenInputEditor>
             <TriggerMenu :triggers="triggers" :on-select="select">
@@ -191,8 +218,11 @@ watchPostEffect((onCleanup) => {
                     >
                         No matches
                     </TriggerMenuEmpty>
-                    <p class="ui-command-message">
-                        {{ menuMessage?.(state.trigger, state.argument) }}
+                    <p
+                        v-if="menuMessage?.(state.trigger, state.argument)"
+                        class="ui-command-message"
+                    >
+                        {{ menuMessage(state.trigger, state.argument) }}
                     </p>
                 </TriggerMenuContent>
             </TriggerMenu>

@@ -21,7 +21,7 @@ export default defineForm({
             order: submission.data.order ?? existing.data.order ?? 0,
         }
         await validateGameSave({ id, data, previous: existing.data })
-        if (!(await games.update(id, existing.data, data))) {
+        if (!(await games.update(id, existing.version, data))) {
             throw createError({
                 status: 409,
                 statusText: 'The game changed. Reload and try again.',

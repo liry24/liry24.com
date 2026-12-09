@@ -13,17 +13,6 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const busyId = ref<string | null>(null)
-const deleteError = ref('')
-const failedImages = reactive(new Set<string>())
-
-watch(open, (value) => {
-    if (value) deleteError.value = ''
-})
-
-function imageSrc(item: GameCatalogItem): string | undefined {
-    const src = mediaUrl(item.data.icon) || item.data.cover || undefined
-    return src && !failedImages.has(src) ? src : undefined
-}
 
 function statsCount(id: string): number {
     return props.statCounts[id] ?? 0
@@ -44,13 +33,12 @@ function openSettings(event: MouseEvent, item: GameCatalogItem) {
 async function deleteGame(item: GameCatalogItem) {
     if (busyId.value) return
     busyId.value = item.id
-    deleteError.value = ''
     try {
         await $fetch(`/api/admin/games/${encodeURIComponent(item.id)}`, { method: 'DELETE' })
         toast.add({ title: `Removed ${item.data.name}`, color: 'neutral' })
         emit('deleted')
     } catch (error) {
-        deleteError.value = adminErrorMessage(error, 'Could not remove game.')
+        toastAdminError(error, 'Could not remove game.')
     } finally {
         busyId.value = null
     }
@@ -67,16 +55,12 @@ async function deleteGame(item: GameCatalogItem) {
         :final-focus="finalFocus"
     >
         <div class="grid gap-4">
-            <p class="ui-description">
+            <p class="text-muted text-xs">
                 Games are registered automatically when referenced in Game Stats or mentioned in
                 posts. Customize icons, adjust metrics, or remove unused games here.
             </p>
 
-            <UiAlert v-if="deleteError">
-                {{ deleteError }}
-            </UiAlert>
-
-            <p v-if="!items.length" class="ui-description py-4 text-center">
+            <p v-if="!items.length" class="text-muted py-4 text-center text-xs">
                 No registered games yet.
             </p>
 
@@ -85,25 +69,10 @@ async function deleteGame(item: GameCatalogItem) {
                     v-for="item in items"
                     :key="item.id"
                     :data-catalog-game-id="item.id"
-                    class="ui-card flex flex-wrap items-center justify-between gap-3 p-3"
+                    class="border-default bg-default flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
                 >
                     <div class="flex min-w-0 flex-1 items-center gap-3">
-                        <img
-                            v-if="imageSrc(item)"
-                            :src="imageSrc(item)"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            class="size-9 shrink-0 rounded object-cover"
-                            @error="failedImages.add(imageSrc(item) ?? '')"
-                        />
-                        <span
-                            v-else
-                            class="bg-elevated text-muted flex size-9 shrink-0 items-center justify-center rounded"
-                            aria-hidden="true"
-                        >
-                            <Icon name="mingcute:game-2-fill" class="size-5" />
-                        </span>
+                        <AdminGameThumb :icon="item.data.icon" :cover="item.data.cover" size="lg" />
                         <div class="min-w-0 flex-1">
                             <p class="truncate font-medium">{{ item.data.name }}</p>
                             <div class="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
@@ -132,14 +101,16 @@ async function deleteGame(item: GameCatalogItem) {
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <UiButton
+                        <UButton
                             type="button"
+                            variant="outline"
+                            color="neutral"
                             :disabled="Boolean(busyId)"
                             @click="openSettings($event, item)"
                         >
                             Settings
-                        </UiButton>
-                        <UiButton
+                        </UButton>
+                        <UButton
                             type="button"
                             variant="ghost"
                             color="error"
@@ -152,7 +123,7 @@ async function deleteGame(item: GameCatalogItem) {
                             @click="deleteGame(item)"
                         >
                             {{ busyId === item.id ? 'Removing…' : 'Remove' }}
-                        </UiButton>
+                        </UButton>
                     </div>
                 </li>
             </ul>
