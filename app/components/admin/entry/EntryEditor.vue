@@ -68,13 +68,7 @@ function openIcon(event: MouseEvent) {
 async function showErrors(message: string, fields: Record<string, string> = {}) {
     errors.value = fields
     toastAdminError(message, 'Could not save draft.')
-    await nextTick()
-    const invalid = fieldset.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
-    if (invalid) {
-        const details = invalid.closest('details')
-        if (details) details.open = true
-        invalid.focus()
-    }
+    await focusFirstInvalidField(fieldset.value)
 }
 
 async function save() {
@@ -175,25 +169,13 @@ async function save() {
         :final-focus="finalFocus"
         @submit="save"
     >
-        <UAlert
-            v-if="lease.lockedByOther.value"
-            role="alert"
-            color="error"
-            variant="subtle"
-            :title="`${lease.holder.value?.user.name || 'Another editor session'} currently holds the edit lock.`"
+        <AdminLeaseBanner
+            :locked="lease.lockedByOther.value"
+            :holder-name="lease.holder.value?.user.name"
+            :taking-over="lease.takingOver.value"
             class="mb-4"
-        >
-            <template #actions>
-                <UButton
-                    label="Take over editing"
-                    size="xs"
-                    variant="outline"
-                    color="neutral"
-                    :loading="lease.takingOver.value"
-                    @click="lease.takeover()"
-                />
-            </template>
-        </UAlert>
+            @takeover="lease.takeover()"
+        />
         <fieldset v-if="open" ref="fieldset" :disabled="busy" class="min-w-0">
             <AdminEntryWorkFields
                 v-if="model === 'works'"

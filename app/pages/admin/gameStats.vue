@@ -1,6 +1,4 @@
 <script setup lang="ts">
-const toast = useToast()
-
 const [
     { data: statsData, pending: statsPending, error: statsError, refresh: refreshStats },
     { data: catalogData, pending: catalogPending, error: catalogError, refresh: refreshCatalog },
@@ -106,7 +104,6 @@ const gameGroups = computed<Array<GameStatsGroup>>(() => {
 
 const pending = computed(() => statsPending.value || catalogPending.value)
 const loadError = computed(() => statsError.value ?? catalogError.value)
-const failedImages = reactive(new Set<string>())
 
 async function refreshAll() {
     invalidateCatalogMeta()
@@ -123,7 +120,7 @@ const { busyId, publishDocument, deleteDocument } = useAdminContentActions(
 const editorOpen = ref(false)
 const editingEntry = shallowRef<AdminEntryRecord>()
 const initialEntryData = shallowRef<AdminEntryData>()
-const addButton = useTemplateRef<{ $el?: HTMLElement }>('addButton')
+const addButton = useTemplateRef<{ el?: HTMLElement | null }>('addButton')
 const editTrigger = shallowRef<HTMLElement | null>(null)
 
 // Game settings & catalog modal state
@@ -133,126 +130,79 @@ const gameSettingsTrigger = shallowRef<HTMLElement | null>(null)
 const catalogModalOpen = ref(false)
 const manageGamesButton = useTemplateRef<{ $el?: HTMLElement }>('manageGamesButton')
 
-// Reorder games (top-level groups)
-const reorderGamesFrom = ref<Array<string> | null>(null)
-const reorderGamesDraft = ref<Array<string>>([])
-const savingGameOrder = ref(false)
+// Reorder games (top-level groups) & periods within a single game group
 const reorderGamesButton = useTemplateRef<{ $el?: HTMLElement }>('reorderGamesButton')
-
-// Reorder periods within a single game group
 const reorderingGroupId = ref<string | null>(null)
-const reorderPeriodsFrom = ref<Array<string>>([])
-const reorderPeriodsDraft = ref<Array<string>>([])
-const savingPeriodOrder = ref(false)
 
-const reorderingGames = computed(() => reorderGamesFrom.value !== null)
-const reorderingAny = computed(() => reorderingGames.value || reorderingGroupId.value !== null)
-
-const visibleGameOrder = computed({
-    get: () =>
-        reorderingGames.value ? reorderGamesDraft.value : gameGroups.value.map((group) => group.id),
-    set: (value: Array<string>) => {
-        reorderGamesDraft.value = value
+const {
+    reordering: reorderingGames,
+    visibleOrder: visibleGameOrder,
+    orderChanged: gameOrderChanged,
+    savingOrder: savingGameOrder,
+    beginReorder: startReorderGames,
+    cancelReorder: cancelReorderGames,
+    saveOrder: saveGameOrder,
+} = useAdminReorder({
+    model: 'games',
+    currentOrder: computed(() => gameGroups.value.map((group) => group.id)),
+    allOrder: computed(() => catalogItems.value.map((item) => item.id)),
+    refresh: async () => {
+        invalidateCatalogMeta()
+        await refreshCatalog()
     },
+    focusToggle: () => reorderGamesButton.value?.$el?.focus(),
+    successTitle: 'Saved game order',
+    errorMessage: 'Could not save game order.',
 })
-const gameOrderChanged = computed(() =>
-    Boolean(reorderGamesFrom.value?.some((id, index) => id !== reorderGamesDraft.value[index])),
+
+const activeReorderGroup = computed(() =>
+    reorderingGroupId.value
+        ? gameGroups.value.find((group) => group.id === reorderingGroupId.value)
+        : undefined,
 )
+
+const {
+    visibleOrder: visiblePeriodDraft,
+    orderChanged: periodOrderChanged,
+    savingOrder: savingPeriodOrder,
+    beginReorder: startReorderPeriods,
+    cancelReorder: cancelReorderPeriods,
+    saveOrder: savePeriodOrder,
+} = useAdminReorder({
+    model: 'gameStats',
+    currentOrder: computed(() => activeReorderGroup.value?.items.map((item) => item.id) ?? []),
+    allOrder: computed(() => statItems.value.map((item) => item.id)),
+    refresh: async () => {
+        invalidateCatalogMeta()
+        await refreshStats()
+    },
+    onEnd: () => {
+        reorderingGroupId.value = null
+    },
+    errorMessage: 'Could not save period order.',
+})
+
+const reorderingAny = computed(() => reorderingGames.value || reorderingGroupId.value !== null)
 
 function visiblePeriodOrder(group: GameStatsGroup): Array<string> {
     return reorderingGroupId.value === group.id
-        ? reorderPeriodsDraft.value
+        ? visiblePeriodDraft.value
         : group.items.map((item) => item.id)
 }
 
 function updatePeriodOrder(groupId: string, next: Array<string>) {
-    if (reorderingGroupId.value === groupId) reorderPeriodsDraft.value = next
+    if (reorderingGroupId.value === groupId) visiblePeriodDraft.value = next
 }
-
-const periodOrderChanged = computed(() =>
-    reorderPeriodsFrom.value.some((id, index) => id !== reorderPeriodsDraft.value[index]),
-)
 
 function beginReorderGames() {
     if (reorderingAny.value) return
-    const current = gameGroups.value.map((group) => group.id)
-    reorderGamesFrom.value = current
-    reorderGamesDraft.value = [...current]
-}
-
-async function cancelReorderGames() {
-    reorderGamesFrom.value = null
-    await nextTick()
-    reorderGamesButton.value?.$el?.focus()
-}
-
-async function saveGameOrder() {
-    const fromGroup = reorderGamesFrom.value
-    if (!fromGroup || !gameOrderChanged.value || savingGameOrder.value) return
-
-    savingGameOrder.value = true
-    let done = false
-    try {
-        const allIds = catalogItems.value.map((item) => item.id)
-        const nextAllIds = spliceGroupOrder(allIds, fromGroup, reorderGamesDraft.value)
-        await $fetch('/api/admin/reorder', {
-            method: 'POST',
-            body: { model: 'games', from: allIds, to: nextAllIds },
-        })
-        invalidateCatalogMeta()
-        await refreshCatalog()
-        toast.add({ title: 'Saved game order', color: 'success' })
-        done = true
-    } catch (error) {
-        await refreshCatalog()
-        toastAdminError(error, 'Could not save game order.')
-    } finally {
-        savingGameOrder.value = false
-        if (done) await cancelReorderGames()
-    }
+    startReorderGames()
 }
 
 function beginReorderPeriods(group: GameStatsGroup) {
     if (reorderingAny.value) return
-    const current = group.items.map((item) => item.id)
     reorderingGroupId.value = group.id
-    reorderPeriodsFrom.value = current
-    reorderPeriodsDraft.value = [...current]
-}
-
-function cancelReorderPeriods() {
-    reorderingGroupId.value = null
-    reorderPeriodsFrom.value = []
-    reorderPeriodsDraft.value = []
-}
-
-async function savePeriodOrder() {
-    if (!reorderingGroupId.value || !periodOrderChanged.value || savingPeriodOrder.value) return
-
-    savingPeriodOrder.value = true
-    let done = false
-    try {
-        const allIds = statItems.value.map((item) => item.id)
-        const nextAllIds = spliceGroupOrder(
-            allIds,
-            reorderPeriodsFrom.value,
-            reorderPeriodsDraft.value,
-        )
-        await $fetch('/api/admin/reorder', {
-            method: 'POST',
-            body: { model: 'gameStats', from: allIds, to: nextAllIds },
-        })
-        invalidateCatalogMeta()
-        await refreshStats()
-        toast.add({ title: 'Saved order as draft', color: 'success' })
-        done = true
-    } catch (error) {
-        await refreshStats()
-        toastAdminError(error, 'Could not save period order.')
-    } finally {
-        savingPeriodOrder.value = false
-        if (done) cancelReorderPeriods()
-    }
+    startReorderPeriods(group.items.map((item) => item.id))
 }
 
 // Editor & modal triggers
@@ -266,7 +216,7 @@ async function openCreate(presetGameId?: string, trigger?: HTMLElement | null) {
 
     editingEntry.value = undefined
     initialEntryData.value = presetGameId ? { game: presetGameId } : undefined
-    editTrigger.value = trigger ?? addButton.value?.$el ?? null
+    editTrigger.value = trigger ?? addButton.value?.el ?? null
     editorOpen.value = true
 }
 
@@ -306,11 +256,6 @@ function openGameSettingsFromCatalog(item: GameCatalogItem, trigger: HTMLElement
 async function openCatalog() {
     const requestId = ++modalRequestId
     if ((await ensureCatalogMeta()) && requestId === modalRequestId) catalogModalOpen.value = true
-}
-
-function groupImageSrc(group: GameStatsGroup): string | undefined {
-    const src = mediaUrl(group.game?.data.icon) || group.game?.data.cover || undefined
-    return src && !failedImages.has(src) ? src : undefined
 }
 
 function primaryMetricLabel(group: GameStatsGroup): string | undefined {
@@ -364,24 +309,7 @@ useHead({ title: 'Game Stats' })
                         :disabled="reorderingAny"
                         @click="refreshAll()"
                     />
-                    <UButton
-                        ref="addButton"
-                        type="button"
-                        icon="mingcute:add-line"
-                        color="primary"
-                        :aria-keyshortcuts="canAdd ? 'N' : undefined"
-                        :disabled="!canAdd"
-                        @click="openCreate()"
-                    >
-                        Add
-                        <UKbd
-                            v-if="canAdd"
-                            value="n"
-                            size="sm"
-                            variant="subtle"
-                            aria-hidden="true"
-                        />
-                    </UButton>
+                    <AdminAddButton ref="addButton" :disabled="!canAdd" @click="openCreate()" />
                 </template>
             </UDashboardNavbar>
         </template>
@@ -440,20 +368,12 @@ useHead({ title: 'Game Stats' })
                 <template #default="{ item: group }">
                     <UCard>
                         <div class="flex items-center gap-3">
-                            <img
-                                v-if="groupImageSrc(group)"
-                                :src="groupImageSrc(group)"
-                                alt=""
-                                class="size-8 shrink-0 rounded object-cover"
-                                @error="failedImages.add(groupImageSrc(group) ?? '')"
+                            <AdminGameThumb
+                                :icon="group.game?.data.icon"
+                                :cover="group.game?.data.cover"
+                                size="md"
+                                :lazy="false"
                             />
-                            <span
-                                v-else
-                                class="bg-elevated text-muted flex size-8 shrink-0 items-center justify-center rounded"
-                                aria-hidden="true"
-                            >
-                                <Icon name="mingcute:game-2-fill" class="size-4" />
-                            </span>
                             <div class="min-w-0 flex-1">
                                 <p class="truncate font-medium">{{ group.name }}</p>
                                 <p class="text-muted text-xs">
@@ -476,20 +396,12 @@ useHead({ title: 'Game Stats' })
                 >
                     <header class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex min-w-0 flex-1 items-center gap-3">
-                            <img
-                                v-if="groupImageSrc(group)"
-                                :src="groupImageSrc(group)"
-                                alt=""
-                                class="size-9 shrink-0 rounded object-cover"
-                                @error="failedImages.add(groupImageSrc(group) ?? '')"
+                            <AdminGameThumb
+                                :icon="group.game?.data.icon"
+                                :cover="group.game?.data.cover"
+                                size="lg"
+                                :lazy="false"
                             />
-                            <span
-                                v-else
-                                class="bg-elevated text-muted flex size-9 shrink-0 items-center justify-center rounded"
-                                aria-hidden="true"
-                            >
-                                <Icon name="mingcute:game-2-fill" class="size-5" />
-                            </span>
                             <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <h2 class="truncate text-base font-semibold">

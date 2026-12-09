@@ -21,7 +21,7 @@ type AdminItem = NonNullable<typeof data.value>['items'][number]
 const items = computed(() => data.value?.items ?? [])
 const currentOrder = computed(() => items.value.map((item) => item.id))
 const editorOpen = ref(false)
-const addButton = useTemplateRef<{ $el?: HTMLElement }>('addButton')
+const addButton = useTemplateRef<{ el?: HTMLElement | null }>('addButton')
 const reorderButton = useTemplateRef<{ $el?: HTMLElement }>('reorderButton')
 const editTrigger = shallowRef<HTMLElement | null>(null)
 const editingEntry = shallowRef<AdminEntryRecord>()
@@ -164,7 +164,7 @@ const canAdd = computed(() => !reordering.value && route.params.model === model)
 const openCreate = () => {
     if (!canAdd.value || editorOpen.value) return
     editingEntry.value = undefined
-    editTrigger.value = addButton.value?.$el ?? null
+    editTrigger.value = addButton.value?.el ?? null
     editorOpen.value = true
 }
 
@@ -218,24 +218,7 @@ useHead({ title: meta.title })
                         :disabled="reordering"
                         @click="refresh()"
                     />
-                    <UButton
-                        ref="addButton"
-                        type="button"
-                        icon="mingcute:add-line"
-                        color="primary"
-                        :aria-keyshortcuts="canAdd ? 'N' : undefined"
-                        :disabled="!canAdd"
-                        @click="openCreate"
-                    >
-                        Add
-                        <UKbd
-                            v-if="canAdd"
-                            value="n"
-                            size="sm"
-                            variant="subtle"
-                            aria-hidden="true"
-                        />
-                    </UButton>
+                    <AdminAddButton ref="addButton" :disabled="!canAdd" @click="openCreate" />
                 </template>
             </UDashboardNavbar>
         </template>

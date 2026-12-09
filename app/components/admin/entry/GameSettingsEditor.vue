@@ -29,18 +29,8 @@ watch(open, (value) => {
     errors.value = {}
 })
 
-function existingKeysExcept(uid: string): ReadonlySet<string> {
-    return new Set(
-        metricsDraft.value
-            .filter((item) => item.uid !== uid)
-            .map((item) => item.key.trim())
-            .filter(Boolean),
-    )
-}
-
 function addMetric() {
-    const existingKeys = new Set(metricsDraft.value.map((item) => item.key.trim()).filter(Boolean))
-    const next = createMetricDraft(existingKeys)
+    const next = createMetricDraft(existingMetricKeysExcept(metricsDraft.value))
     metricsDraft.value.push(next)
     if (!primaryUid.value) primaryUid.value = next.uid
 }
@@ -57,13 +47,7 @@ function removeMetric(uid: string) {
 async function showErrors(message: string, fields: Record<string, string> = {}) {
     errors.value = fields
     toastAdminError(message, 'Could not save game settings.')
-    await nextTick()
-    const invalid = fieldset.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
-    if (invalid) {
-        const details = invalid.closest('details')
-        if (details) details.open = true
-        invalid.focus()
-    }
+    await focusFirstInvalidField(fieldset.value)
 }
 
 async function save() {
@@ -178,7 +162,7 @@ async function save() {
                         v-model="metricsDraft[index]!"
                         :locked="isGameMetricLocked(meta, metricDraft.key)"
                         :is-primary="primaryUid === metricDraft.uid"
-                        :existing-keys="existingKeysExcept(metricDraft.uid)"
+                        :existing-keys="existingMetricKeysExcept(metricsDraft, metricDraft.uid)"
                         :errors="errors"
                         :error-prefix="`gameConfig.metrics.${metricDraft.uid}`"
                         :disabled="busy"
