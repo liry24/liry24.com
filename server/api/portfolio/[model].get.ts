@@ -4,10 +4,8 @@ export default defineEventHandler(async (event) => {
     if (!name) throw createError({ status: 404, statusText: 'Collection not found' })
 
     const revision = await getPublishedRevision()
-    if (applyPublicCacheHeaders(event, `portfolio-${name}-${revision ?? 'empty'}`)) {
-        // H3 omits the body for 304 responses.
-        return { items: [], total: 0 }
-    }
+    if (applyPublicCacheHeaders(event, `portfolio-${name}-${revision ?? 'empty'}`))
+        return notModifiedResponse(event)
 
     const items = await listSortedPortfolioCollection(name)
     return { items, total: items.length }

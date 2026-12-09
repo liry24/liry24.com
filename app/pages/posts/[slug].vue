@@ -22,7 +22,7 @@ const data = computed(() =>
     post.value
         ? {
               ...post.value.data,
-              date: post.value.data.authoredAt ?? post.value.publishedAt ?? post.value.updatedAt,
+              date: post.value.data.authoredAt ?? post.value.updatedAt,
           }
         : null,
 )
