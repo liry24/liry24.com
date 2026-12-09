@@ -9,21 +9,23 @@ export const useGameSearch = (query: () => string | null) => {
     let search: AbortController | undefined
     let insertion: AbortController | undefined
 
+    const applyResult = (result: GameSearchResponse) => {
+        games.value = result.games
+        warning.value = result.warning
+        source.value = result.source
+    }
+
     const runSearch = async (text: string, controller: AbortController) => {
         try {
-            const result =
-                cache.get(text) ??
-                (await $fetch('/api/admin/games', {
-                    query: { q: text },
-                    signal: controller.signal,
-                }))
+            const result = await $fetch('/api/admin/games', {
+                query: { q: text },
+                signal: controller.signal,
+            })
             if (controller.signal.aborted) return
             if (!result) throw new Error('No search result was returned')
 
-            cache.set(text, result)
-            games.value = result.games
-            warning.value = result.warning
-            source.value = result.source
+            if (!result.warning) cache.set(text, result)
+            applyResult(result)
         } catch {
             if (!controller.signal.aborted)
                 warning.value = 'Search unavailable. You can continue editing.'
@@ -60,6 +62,12 @@ export const useGameSearch = (query: () => string | null) => {
             source.value = undefined
             if (text === null) return
 
+            const cached = cache.get(text)
+            if (cached) {
+                applyResult(cached)
+                return
+            }
+
             const controller = (search = new AbortController())
             loading.value = true
             scheduleSearch(text, controller)
@@ -84,7 +92,16 @@ export const useGameSearch = (query: () => string | null) => {
                   })
             if (controller.signal.aborted) return
 
-            cache.clear()
+            for (const [key, entry] of cache) {
+                if (entry.games.some((item) => item.igdbId === saved.igdbId)) {
+                    cache.set(key, {
+                        ...entry,
+                        games: entry.games.map((item) =>
+                            item.igdbId === saved.igdbId ? { ...item, ...saved } : item,
+                        ),
+                    })
+                }
+            }
             return saved
         } catch {
             if (!controller.signal.aborted)

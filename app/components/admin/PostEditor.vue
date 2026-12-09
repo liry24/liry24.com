@@ -55,39 +55,45 @@ const draftConflict = ref(false)
 const showPreview = ref(false)
 const previewMounted = ref(false)
 const previewDocument = shallowRef<PostRenderedDocument | null>(null)
+const formatMentionParts = (parts: ReturnType<typeof postEditorMentionParts>) =>
+    parts.map((part) => (part.slug ? formatGameMention(part.slug) : part.text)).join('')
+
 const serializeMentions = (source: string, multiline: boolean) =>
-    postEditorMentionParts(source, multiline)
-        .map((part) => (part.slug ? formatGameMention(part.slug) : part.text))
-        .join('')
+    formatMentionParts(postEditorMentionParts(source, multiline))
 
 let previewGeneration = 0
-let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewAbort: AbortController | undefined
 const refreshPreview = async () => {
     const generation = ++previewGeneration
+    previewAbort?.abort()
+    const controller = (previewAbort = new AbortController())
     try {
         const rendered = await $fetch<PostRenderedDocument>('/api/admin/posts/preview', {
             method: 'POST',
             body: { body: serializeMentions(body.value, true) },
+            signal: controller.signal,
         })
-        if (generation === previewGeneration) previewDocument.value = rendered
+        if (generation === previewGeneration && !controller.signal.aborted)
+            previewDocument.value = rendered
     } catch (error) {
-        if (generation === previewGeneration)
+        if (generation === previewGeneration && !controller.signal.aborted)
             toastAdminError(error, 'Could not render Markdown preview.')
     }
 }
+const schedulePreviewRefresh = useDebounceFn(() => {
+    if (showPreview.value) void refreshPreview()
+}, 180)
 watch(showPreview, (visible) => {
-    if (!visible) return
+    if (!visible) {
+        previewAbort?.abort()
+        return
+    }
 
     previewMounted.value = true
     void refreshPreview()
 })
 watch(body, () => {
-    if (!showPreview.value) return
-
-    if (previewTimer) clearTimeout(previewTimer)
-    previewTimer = setTimeout(() => {
-        void refreshPreview()
-    }, 180)
+    if (showPreview.value) void schedulePreviewRefresh()
 })
 const games = reactive(new Map<string, GameSearchResult>())
 const busy = computed(() => !!pendingAction.value || uploading.value)
@@ -106,7 +112,7 @@ let loadGeneration = 0
 onScopeDispose(() => {
     loadGeneration++
     previewGeneration++
-    if (previewTimer) clearTimeout(previewTimer)
+    previewAbort?.abort()
 })
 
 async function loadMentionedGames(missing: Array<string>, generation: number) {
@@ -255,7 +261,7 @@ const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> 
     > & {
         slug?: string
     } = {
-        title: serializeMentions(title.value, false),
+        title: formatMentionParts(titleParts),
         tags: tags.value,
         cover: cover.value,
         authoredAt: toIsoFromLocalInput(authoredAtLocal.value),
@@ -268,7 +274,7 @@ const saveDraft = async (): Promise<{ id: string; digest: string } | undefined> 
         id: docId.value || undefined,
         leaseSession: lease.sessionId || undefined,
         data: postData,
-        body: serializeMentions(body.value, true),
+        body: formatMentionParts(bodyParts),
         mentionedGames: mentionedGames.length ? mentionedGames : undefined,
     })
     if (saved.kind === 'rejected') {

@@ -15,24 +15,53 @@ type Canvas2d = {
     toPngBlob: () => Promise<Blob>
 }
 
+const SESSION_IDLE_MS = 60_000
+
+interface CachedSession {
+    promise: Promise<InferenceSession>
+    activeRuns: number
+    idleTimer?: ReturnType<typeof setTimeout>
+}
+
 let ortPromise: Promise<OrtWasmModule> | undefined
-const sessionCache = new Map<string, Promise<InferenceSession>>()
+const sessionCache = new Map<string, CachedSession>()
 
 async function loadOrtWasm(): Promise<OrtWasmModule> {
-    ortPromise ??= import('onnxruntime-web/wasm').then((ort) => {
-        // Cross-origin isolation is not enabled on this site, so stay single-threaded without a proxy worker.
-        ort.env.wasm.numThreads = 1
-        ort.env.wasm.proxy = false
-        return ort
-    })
+    if (!ortPromise) {
+        const pending = import('onnxruntime-web/wasm').then((ort) => {
+            // Cross-origin isolation is not enabled on this site, so stay single-threaded without a proxy worker.
+            ort.env.wasm.numThreads = 1
+            ort.env.wasm.proxy = false
+            return ort
+        })
+        ortPromise = pending
+        pending.catch(() => {
+            if (ortPromise === pending) ortPromise = undefined
+        })
+    }
     return await ortPromise
 }
 
-async function getDepthSession(model: DepthModelSpec): Promise<InferenceSession> {
+function scheduleSessionRelease(key: string, entry: CachedSession) {
+    if (entry.idleTimer) clearTimeout(entry.idleTimer)
+    entry.idleTimer = setTimeout(() => {
+        if (entry.activeRuns > 0 || sessionCache.get(key) !== entry) return
+        sessionCache.delete(key)
+        void entry.promise.then(
+            (session) => session.release(),
+            () => undefined,
+        )
+    }, SESSION_IDLE_MS)
+}
+
+async function acquireDepthSession(model: DepthModelSpec): Promise<{
+    session: InferenceSession
+    release: () => void
+}> {
     const key = String(model.url)
-    let pending = sessionCache.get(key)
-    if (!pending) {
-        pending = (async () => {
+    let entry = sessionCache.get(key)
+    if (!entry) {
+        const promise = (async () => {
             const [ort, response] = await Promise.all([loadOrtWasm(), fetch(key)])
             if (!response.ok)
                 throw new Error(`Could not load depth model (HTTP ${response.status}).`)
@@ -43,12 +72,33 @@ async function getDepthSession(model: DepthModelSpec): Promise<InferenceSession>
                 logSeverityLevel: 3,
             })
         })()
-        sessionCache.set(key, pending)
-        pending.catch(() => {
-            if (sessionCache.get(key) === pending) sessionCache.delete(key)
+        entry = { promise, activeRuns: 0 }
+        sessionCache.set(key, entry)
+        const current = entry
+        promise.catch(() => {
+            if (sessionCache.get(key) === current) sessionCache.delete(key)
         })
     }
-    return await pending
+    if (entry.idleTimer) {
+        clearTimeout(entry.idleTimer)
+        entry.idleTimer = undefined
+    }
+    entry.activeRuns += 1
+    let released = false
+    const release = () => {
+        if (released) return
+        released = true
+        entry.activeRuns = Math.max(0, entry.activeRuns - 1)
+        if (entry.activeRuns === 0 && sessionCache.get(key) === entry)
+            scheduleSessionRelease(key, entry)
+    }
+    try {
+        const session = await entry.promise
+        return { session, release }
+    } catch (error) {
+        release()
+        throw error
+    }
 }
 
 async function decodeBitmap(source: File | string): Promise<ImageBitmap> {
@@ -121,6 +171,7 @@ export async function generateArtDepthFile(
     const bitmap = await decodeBitmap(source)
     let inputTensor: Tensor | undefined
     let outputs: Record<string, Tensor> | undefined
+    let releaseSession: (() => void) | undefined
 
     try {
         const [width, height] = inferenceSize(
@@ -131,10 +182,11 @@ export async function generateArtDepthFile(
         )
         const rgba = drawResizedRgba(bitmap, width, height)
         const nchw = rgbaToNchw(rgba, width, height, model.normalization)
-        const session = await getDepthSession(model)
+        const acquired = await acquireDepthSession(model)
+        releaseSession = acquired.release
 
         inputTensor = new ort.Tensor('float32', nchw, [1, 3, height, width])
-        outputs = await session.run({ [model.inputName]: inputTensor })
+        outputs = await acquired.session.run({ [model.inputName]: inputTensor })
 
         const output = outputs[model.outputName]
         const rawData = output?.data
@@ -164,6 +216,7 @@ export async function generateArtDepthFile(
     } finally {
         inputTensor?.dispose()
         if (outputs) for (const tensor of Object.values(outputs)) tensor.dispose()
+        releaseSession?.()
         bitmap.close()
     }
 }
