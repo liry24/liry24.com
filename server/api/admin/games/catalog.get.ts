@@ -2,7 +2,6 @@ import content from '#server/content'
 
 export default defineEventHandler(async (event): Promise<GameCatalogResponse> => {
     await requireAdminSession(event)
-    event.res.headers.set('Cache-Control', 'private, no-store')
     const query = getQuery(event)
     if (query.meta !== '1' && query.meta !== 'true')
         return { items: await gameCatalog().listOrdered() }

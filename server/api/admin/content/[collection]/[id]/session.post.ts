@@ -15,15 +15,10 @@ export default defineEventHandler(async (event) => {
     const collection = parseCollectionName(getRouterParam(event, 'collection'))
     const id = validateDocumentId(readDecodedRouterParam(event, 'id', 'Document not found'))
 
-    const parsed = sessionPayloadSchema.safeParse(await readBody(event))
-    if (!parsed.success) {
-        throw createError({
-            status: 400,
-            statusText: parsed.error.issues[0]?.message ?? 'Invalid lease request',
-        })
-    }
-
-    const body = parsed.data
+    const body = await readValidatedJsonBody(event, sessionPayloadSchema, {
+        invalidStatusText: 'Invalid lease request',
+        useIssueMessage: true,
+    })
     if (body.action === 'release') {
         await content.sessions.release(collection, id, { session: body.session })
         return { released: true }

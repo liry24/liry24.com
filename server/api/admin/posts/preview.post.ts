@@ -7,17 +7,12 @@ const previewBodySchema = z.object({
 
 export default defineEventHandler(async (event): Promise<PostRenderedDocument> => {
     await requireAdminSession(event)
-    event.res.headers.set('Cache-Control', 'private, no-store')
+    const parsed = await readValidatedJsonBody(event, previewBodySchema, {
+        invalidStatusText: 'Invalid preview request',
+        useIssueMessage: true,
+    })
 
-    const parsed = previewBodySchema.safeParse(await readBody(event))
-    if (!parsed.success) {
-        throw createError({
-            status: 400,
-            statusText: parsed.error.issues[0]?.message ?? 'Invalid preview request',
-        })
-    }
-
-    const tree = await parseMarkdown(parsed.data.body, {
+    const tree = await parseMarkdown(parsed.body, {
         plugins: postMarkdownPlugins,
         autoClose: false,
     })

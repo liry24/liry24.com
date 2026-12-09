@@ -7,6 +7,5 @@ export default defineEventHandler(async (event) => {
         facets: ['tags'],
         limit: 1,
     })
-    event.res.headers.set('Cache-Control', 'private, no-store')
     return { tags: (facets?.tags ?? []).map(({ value }) => value) }
 })
