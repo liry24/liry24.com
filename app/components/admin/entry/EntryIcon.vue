@@ -5,10 +5,10 @@ defineEmits<{ search: [event: MouseEvent] }>()
 </script>
 
 <template>
-    <UiField label="Icon" :error="error" :required="required">
+    <UFormField label="Icon" :error="error" :required="required">
         <div class="flex flex-wrap items-center gap-2">
             <Icon v-if="model" :name="model" class="shrink-0 text-lg" aria-hidden="true" />
-            <UiInput
+            <UInput
                 :model-value="model ?? ''"
                 name="data.icon"
                 :required="required"
@@ -16,10 +16,16 @@ defineEmits<{ search: [event: MouseEvent] }>()
                 class="min-w-28 flex-1 font-mono"
                 @update:model-value="model = $event"
             />
-            <UiButton class="shrink-0" @click="$emit('search', $event)">
-                <Icon name="mingcute:search-line" aria-hidden="true" />
+            <UButton
+                type="button"
+                variant="outline"
+                color="neutral"
+                icon="mingcute:search-line"
+                class="shrink-0"
+                @click="$emit('search', $event)"
+            >
                 Find icon
-            </UiButton>
+            </UButton>
         </div>
-    </UiField>
+    </UFormField>
 </template>

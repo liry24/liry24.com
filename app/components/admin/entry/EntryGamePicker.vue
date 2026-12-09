@@ -98,7 +98,7 @@ function handleSelect(value: string) {
 
 <template>
     <div class="grid gap-2">
-        <UiField label="Game" :error="error" required>
+        <UFormField label="Game" :error="error" required>
             <UiCombobox
                 :items="optionItems"
                 :value="selectedValue"
@@ -159,7 +159,7 @@ function handleSelect(value: string) {
                     </p>
                 </template>
             </UiCombobox>
-        </UiField>
+        </UFormField>
 
         <div
             v-if="selected"

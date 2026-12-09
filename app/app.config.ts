@@ -58,6 +58,13 @@ export default defineAppConfig({
             slots: {
                 error: 'text-red-700 dark:text-red-400',
             },
+            variants: {
+                required: {
+                    true: {
+                        label: "after:content-['*'/''] after:ms-0.5 after:text-red-700 dark:after:text-red-400",
+                    },
+                },
+            },
         },
         accordion: {
             slots: {

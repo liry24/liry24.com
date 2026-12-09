@@ -56,38 +56,41 @@ const hasAdvancedError = computed(() =>
 <template>
     <div class="grid gap-3">
         <div class="grid gap-3 sm:grid-cols-2">
-            <UiField label="Metric label" :error="errors[`${errorPrefix}.label`]" required>
-                <UiInput
+            <UFormField label="Metric label" :error="errors[`${errorPrefix}.label`]" required>
+                <UInput
                     :model-value="draft.label"
                     :name="`${errorPrefix}.label`"
                     placeholder="Peak Rank"
                     :disabled="disabled"
+                    class="w-full"
                     @update:model-value="updateLabel"
                 />
-            </UiField>
+            </UFormField>
 
-            <UiField label="Format" :error="errors[`${errorPrefix}.format`]">
-                <UiSelect
+            <UFormField label="Format" :error="errors[`${errorPrefix}.format`]">
+                <USelect
                     :model-value="draft.format"
-                    :options="formatOptions"
+                    :items="formatOptions"
                     :disabled="disabled || locked"
+                    class="w-full"
                     @update:model-value="updateFormat"
                 />
-            </UiField>
+            </UFormField>
 
-            <UiField
+            <UFormField
                 v-if="draft.format !== 'percent'"
                 label="Unit"
                 description="Optional suffix (e.g. LP, RR, pts)"
                 :error="errors[`${errorPrefix}.unit`]"
             >
-                <UiInput
+                <UInput
                     v-model="draft.unit"
                     :name="`${errorPrefix}.unit`"
                     placeholder="RR"
                     :disabled="disabled || locked"
+                    class="w-full"
                 />
-            </UiField>
+            </UFormField>
 
             <div class="flex items-end">
                 <label class="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
@@ -103,45 +106,55 @@ const hasAdvancedError = computed(() =>
             </div>
         </div>
 
-        <p v-if="locked" class="ui-description">
+        <p v-if="locked" class="text-muted text-xs">
             Key, format, unit, and deletion are locked because this metric already has recorded
             values in published or other stat periods.
         </p>
 
         <details :open="hasAdvancedError || undefined" class="border-default border-t pt-2">
-            <summary class="ui-label cursor-pointer">
+            <summary class="text-default cursor-pointer text-sm font-medium">
                 Advanced settings (key & chart markers)
             </summary>
             <div class="mt-3 grid gap-4">
-                <UiField
+                <UFormField
                     label="Metric key"
                     description="Auto-generated from label. Letters, numbers, and underscores only."
                     :error="errors[`${errorPrefix}.key`]"
                 >
-                    <UiInput
+                    <UInput
                         :model-value="draft.key"
                         :name="`${errorPrefix}.key`"
                         placeholder="peak_rank"
                         :disabled="disabled || locked"
-                        class="font-mono"
+                        class="w-full font-mono"
                         @update:model-value="updateKey"
                     />
-                </UiField>
+                </UFormField>
 
                 <div class="grid gap-2">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <p class="ui-label">Chart axis markers</p>
-                            <p class="ui-description">
+                            <p class="text-default text-sm font-medium">Chart axis markers</p>
+                            <p class="text-muted text-xs">
                                 Optional labeled Y-axis ticks (e.g. rank tiers on the chart).
                             </p>
                         </div>
-                        <UiButton type="button" :disabled="disabled" @click="addPosition">
+                        <UButton
+                            type="button"
+                            variant="outline"
+                            color="neutral"
+                            :disabled="disabled"
+                            @click="addPosition"
+                        >
                             Add marker
-                        </UiButton>
+                        </UButton>
                     </div>
 
-                    <p v-if="errors[`${errorPrefix}.positions`]" class="ui-error" role="alert">
+                    <p
+                        v-if="errors[`${errorPrefix}.positions`]"
+                        class="text-error text-xs"
+                        role="alert"
+                    >
                         {{ errors[`${errorPrefix}.positions`] }}
                     </p>
 
@@ -150,43 +163,45 @@ const hasAdvancedError = computed(() =>
                         :key="position.uid"
                         class="border-default grid items-start gap-2 rounded-lg border p-2.5 sm:grid-cols-[0.8fr_1.2fr_0.9fr_auto]"
                     >
-                        <UiField
+                        <UFormField
                             label="Value"
                             :error="errors[`${errorPrefix}.positions.${position.uid}.value`]"
                         >
-                            <UiInput
+                            <UInput
                                 v-model="position.value"
                                 :name="`${errorPrefix}.positions.${position.uid}.value`"
                                 :inputmode="draft.format === 'integer' ? 'numeric' : 'decimal'"
                                 placeholder="2100"
                                 :disabled="disabled"
+                                class="w-full"
                             />
-                        </UiField>
-                        <UiField
+                        </UFormField>
+                        <UFormField
                             label="Label"
                             :error="errors[`${errorPrefix}.positions.${position.uid}.label`]"
                         >
-                            <UiInput
+                            <UInput
                                 v-model="position.label"
                                 :name="`${errorPrefix}.positions.${position.uid}.label`"
                                 placeholder="Immortal 1"
                                 :disabled="disabled"
+                                class="w-full"
                             />
-                        </UiField>
-                        <UiField
+                        </UFormField>
+                        <UFormField
                             label="Color"
                             :error="errors[`${errorPrefix}.positions.${position.uid}.color`]"
                         >
-                            <UiInput
+                            <UInput
                                 v-model="position.color"
                                 :name="`${errorPrefix}.positions.${position.uid}.color`"
                                 placeholder="#EF4444"
                                 :disabled="disabled"
-                                class="font-mono"
+                                class="w-full font-mono"
                             />
-                        </UiField>
+                        </UFormField>
                         <div class="flex items-end pt-6">
-                            <UiButton
+                            <UButton
                                 type="button"
                                 variant="ghost"
                                 color="error"
@@ -197,7 +212,7 @@ const hasAdvancedError = computed(() =>
                                 @click="removePosition(position.uid)"
                             >
                                 Remove
-                            </UiButton>
+                            </UButton>
                         </div>
                     </div>
                 </div>
@@ -205,7 +220,7 @@ const hasAdvancedError = computed(() =>
         </details>
 
         <div class="flex justify-end">
-            <UiButton
+            <UButton
                 type="button"
                 variant="ghost"
                 color="error"
@@ -213,7 +228,7 @@ const hasAdvancedError = computed(() =>
                 @click="emit('remove')"
             >
                 Remove metric
-            </UiButton>
+            </UButton>
         </div>
     </div>
 </template>

@@ -27,8 +27,11 @@ const source = computed({
 </script>
 
 <template>
-    <UiField :label="label" :error="error" :required="required" :description="description">
-        <UiCard v-if="showPreview" class="prose dark:prose-invert min-h-40 max-w-none p-3">
+    <UFormField :label="label" :error="error" :required="required" :description="description">
+        <UCard
+            v-if="showPreview"
+            :ui="{ body: 'prose dark:prose-invert min-h-40 max-w-none p-3 sm:p-3' }"
+        >
             <Markdown
                 v-if="source.trim()"
                 :value="source"
@@ -36,7 +39,7 @@ const source = computed({
                 class="min-w-0 text-sm leading-relaxed wrap-break-word *:first:mt-0 *:last:mb-0"
             />
             <p v-else class="text-muted text-sm">Nothing to preview.</p>
-        </UiCard>
+        </UCard>
         <UiMarkdownEditor
             v-show="!showPreview"
             v-model="source"
@@ -46,14 +49,16 @@ const source = computed({
             compact
         />
         <div class="flex justify-end pt-1">
-            <UiButton
+            <UButton
+                type="button"
                 size="xs"
                 variant="ghost"
+                color="neutral"
                 :disabled="disabled"
                 @click="showPreview = !showPreview"
             >
                 {{ showPreview ? 'Edit Markdown' : 'Preview Markdown' }}
-            </UiButton>
+            </UButton>
         </div>
-    </UiField>
+    </UFormField>
 </template>

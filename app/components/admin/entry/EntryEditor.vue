@@ -166,23 +166,25 @@ async function save() {
         :final-focus="finalFocus"
         @submit="save"
     >
-        <UiAlert
+        <UAlert
             v-if="lease.lockedByOther.value"
-            class="mb-4 flex flex-wrap items-center justify-between gap-2"
+            role="alert"
+            color="error"
+            variant="subtle"
+            :title="`${lease.holder.value?.user.name || 'Another editor session'} currently holds the edit lock.`"
+            class="mb-4"
         >
-            <span>
-                {{ lease.holder.value?.user.name || 'Another editor session' }} currently holds the
-                edit lock.
-            </span>
-            <UButton
-                label="Take over editing"
-                size="xs"
-                variant="outline"
-                color="neutral"
-                :loading="lease.takingOver.value"
-                @click="lease.takeover()"
-            />
-        </UiAlert>
+            <template #actions>
+                <UButton
+                    label="Take over editing"
+                    size="xs"
+                    variant="outline"
+                    color="neutral"
+                    :loading="lease.takingOver.value"
+                    @click="lease.takeover()"
+                />
+            </template>
+        </UAlert>
         <fieldset v-if="open" ref="fieldset" :disabled="busy" class="min-w-0">
             <AdminEntryWorkFields
                 v-if="model === 'works'"

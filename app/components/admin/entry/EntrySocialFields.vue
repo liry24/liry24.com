@@ -6,7 +6,10 @@ defineEmits<{ search: [event: MouseEvent] }>()
 
 <template>
     <div class="grid gap-4">
-        <div class="ui-card flex min-w-0 items-center gap-3 p-4" aria-label="Social link preview">
+        <div
+            class="border-default bg-default flex min-w-0 items-center gap-3 rounded-lg border p-4"
+            aria-label="Social link preview"
+        >
             <span class="bg-muted inline-grid size-12 shrink-0 place-items-center rounded-lg">
                 <Icon
                     :name="data.icon || 'mingcute:link-2-fill'"

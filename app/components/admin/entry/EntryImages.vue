@@ -81,7 +81,7 @@ function move(from: number, to: number) {
 </script>
 
 <template>
-    <UiField :label="label" :required="required" :error="error">
+    <UFormField :label="label" :required="required" :error="error">
         <UiImagePicker
             :label="label"
             :images="previews"
@@ -100,5 +100,5 @@ function move(from: number, to: number) {
             @remove="(index) => (model = model.filter((_, itemIndex) => itemIndex !== index))"
             @move="move"
         />
-    </UiField>
+    </UFormField>
 </template>

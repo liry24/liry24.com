@@ -133,7 +133,7 @@ async function save() {
                     @update:model-value="game.icon = $event[0]"
                     @busy="uploading = $event"
                 />
-                <p class="ui-description">
+                <p class="text-muted text-xs">
                     Shown in post mentions and admin game lists instead of the IGDB cover.
                 </p>
             </div>
@@ -141,25 +141,31 @@ async function save() {
             <section class="grid gap-3" aria-label="Game metrics">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 class="text-sm font-semibold">Metrics</h3>
-                    <UiButton type="button" :disabled="busy" @click="addMetric">
-                        <Icon name="mingcute:add-line" aria-hidden="true" />
+                    <UButton
+                        type="button"
+                        variant="outline"
+                        color="neutral"
+                        icon="mingcute:add-line"
+                        :disabled="busy"
+                        @click="addMetric"
+                    >
                         Add metric
-                    </UiButton>
+                    </UButton>
                 </div>
 
-                <p v-if="!metricsDraft.length" class="ui-description">
+                <p v-if="!metricsDraft.length" class="text-muted text-xs">
                     No metrics configured yet. Add metrics here or directly when creating a stat
                     period.
                 </p>
 
-                <p v-if="errors['gameConfig.metrics']" class="ui-error" role="alert">
+                <p v-if="errors['gameConfig.metrics']" class="text-error text-xs" role="alert">
                     {{ errors['gameConfig.metrics'] }}
                 </p>
 
-                <UiCard
+                <UCard
                     v-for="(metricDraft, index) in metricsDraft"
                     :key="metricDraft.uid"
-                    class="p-3"
+                    :ui="{ body: 'p-3 sm:p-3' }"
                 >
                     <AdminEntryGameMetricConfigFields
                         v-model="metricsDraft[index]!"
@@ -172,7 +178,7 @@ async function save() {
                         @set-primary="togglePrimary(metricDraft.uid)"
                         @remove="removeMetric(metricDraft.uid)"
                     />
-                </UiCard>
+                </UCard>
             </section>
         </fieldset>
     </UiFormDialog>
