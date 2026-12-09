@@ -28,7 +28,7 @@ export function resolveAuthBaseUrl(
         if (
             appEnv !== 'production' &&
             parsed.protocol === 'https:' &&
-            parsed.hostname.endsWith('.workers.dev')
+            parsed.hostname.endsWith('.liry.workers.dev')
         )
             return parsed.origin
     } catch {
