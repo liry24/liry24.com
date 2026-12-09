@@ -1,3 +1,15 @@
+import { z } from 'zod'
+
+const gameSearchQuerySchema = z.object({
+    q: z.coerce.string().trim().max(100).optional().default(''),
+    slug: z
+        .union([
+            z.string().regex(gameSlugPattern),
+            z.array(z.string().regex(gameSlugPattern)).max(100),
+        ])
+        .optional(),
+})
+
 function isUnconfiguredIgdbError(error: unknown): boolean {
     if (!error || typeof error !== 'object') return false
 
@@ -8,21 +20,19 @@ function isUnconfiguredIgdbError(error: unknown): boolean {
 
 export default defineEventHandler(async (event): Promise<GameSearchResponse> => {
     const session = await requireAdminSession(event)
-    const params = getQuery(event)
-    const query = String(params.q ?? '').trim()
-    if (query.length > 100) throw createError({ status: 400, statusText: 'Search is too long' })
+    const parsedQuery = gameSearchQuerySchema.safeParse(getQuery(event))
+    if (!parsedQuery.success)
+        throw createError({ status: 400, statusText: 'Invalid game search query' })
 
-    const slugs = Array.isArray(params.slug) ? params.slug : params.slug ? [params.slug] : []
+    const query = parsedQuery.data.q
+    const rawSlug = parsedQuery.data.slug
+    const slugs = Array.isArray(rawSlug) ? rawSlug : rawSlug ? [rawSlug] : []
     const numericId = /^\d+$/.test(query) ? Number(query) : 0
     const id = Number.isSafeInteger(numericId) && numericId > 0 ? numericId : undefined
     const catalog = gameCatalog()
-    let docs: Array<GameCatalogItem>
-    if (slugs.length) docs = await catalog.bySlugs(slugs)
-    else if (id === undefined) docs = await catalog.list()
-    else {
-        const match = await catalog.byIgdbId(id)
-        docs = match ? [match] : []
-    }
+    const docs: Array<GameCatalogItem> = slugs.length
+        ? await catalog.bySlugs(slugs)
+        : await catalog.list()
 
     const lowerQuery = query.toLowerCase()
     const saved: Array<GameSearchResult> = []
@@ -39,16 +49,19 @@ export default defineEventHandler(async (event): Promise<GameSearchResponse> => 
         })
     }
 
-    if (slugs.length || (id !== undefined && saved.length)) return { games: saved, warning: '' }
+    if (slugs.length) return { games: saved, warning: '' }
 
     const sortGames = (a: GameSearchResult, b: GameSearchResult) =>
+        Number(id !== undefined && b.igdbId === id) - Number(id !== undefined && a.igdbId === id) ||
         Number(b.slug === lowerQuery) - Number(a.slug === lowerQuery) ||
         a.name.localeCompare(b.name)
 
     const limited = saved
         .filter(
             (game) =>
-                game.name.toLowerCase().includes(lowerQuery) || game.slug.includes(lowerQuery),
+                (id !== undefined && game.igdbId === id) ||
+                game.name.toLowerCase().includes(lowerQuery) ||
+                game.slug.includes(lowerQuery),
         )
         .sort(sortGames)
         .slice(0, 100)
@@ -61,10 +74,13 @@ export default defineEventHandler(async (event): Promise<GameSearchResponse> => 
     })
 
     try {
-        const remoteResult = await queryIgdbWithSource(
-            id === undefined ? { search: query } : { id },
-        )
-        const remote = [...remoteResult.games]
+        const remoteQueries =
+            id === undefined
+                ? [queryIgdbWithSource({ search: query })]
+                : [queryIgdbWithSource({ id }), queryIgdbWithSource({ search: query })]
+        const remoteResults = await Promise.all(remoteQueries)
+        const remote = remoteResults.flatMap((result) => result.games)
+        const source = remoteResults[0]?.source
         if (
             gameSlugPattern.test(lowerQuery) &&
             lowerQuery.includes('-') &&
@@ -81,7 +97,7 @@ export default defineEventHandler(async (event): Promise<GameSearchResponse> => 
         return {
             games: [...matches.values()].sort(sortGames),
             warning: '',
-            source: remoteResult.source,
+            source,
         }
     } catch (error) {
         return {

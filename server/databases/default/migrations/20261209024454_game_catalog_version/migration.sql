@@ -1,0 +1,1 @@
+ALTER TABLE `game_catalog` ADD `version` integer DEFAULT 0 NOT NULL;

@@ -9,19 +9,6 @@ function invalidField(message: string): never {
     throw createError({ status: 400, statusText: message, message })
 }
 
-async function resolveMissingMentionGame(
-    slug: string,
-    hintIgdbId?: number,
-): Promise<GameSearchResult | undefined> {
-    if (hintIgdbId !== undefined) {
-        const byId = await queryIgdb({ id: hintIgdbId })
-        const matched = byId.find((entry) => entry.igdbId === hintIgdbId && entry.slug === slug)
-        if (matched) return matched
-    }
-    const bySlug = await queryIgdb({ slug })
-    return bySlug.find((entry) => entry.slug === slug)
-}
-
 export async function resolvePostGames(
     title: string,
     body: string,
@@ -36,31 +23,69 @@ export async function resolvePostGames(
     const gameDocs = await catalog.bySlugs(slugs)
     const bySlug = new Map(gameDocs.map((doc) => [doc.data.slug, doc]))
     const hints = new Map((mentionedGames ?? []).map((entry) => [entry.slug, entry.igdbId]))
+
+    const missingSlugs = slugs.filter((slug) => !bySlug.has(slug))
+    const remoteBySlug = new Map<string, GameSearchResult>()
+
+    if (missingSlugs.length > 0) {
+        const hintIds = [
+            ...new Set(
+                missingSlugs
+                    .map((slug) => hints.get(slug))
+                    .filter((id): id is number => id !== undefined),
+            ),
+        ]
+        if (hintIds.length > 0) {
+            const byIds = await queryIgdb({ ids: hintIds })
+            const byIdMap = new Map(byIds.map((entry) => [entry.igdbId, entry]))
+            for (const slug of missingSlugs) {
+                const hintId = hints.get(slug)
+                if (hintId === undefined) continue
+                const matched = byIdMap.get(hintId)
+                if (matched && matched.slug === slug) remoteBySlug.set(slug, matched)
+            }
+        }
+
+        const unresolvedSlugs = missingSlugs.filter((slug) => !remoteBySlug.has(slug))
+        if (unresolvedSlugs.length > 0) {
+            const bySlugs = await queryIgdb({ slugs: unresolvedSlugs })
+            for (const entry of bySlugs) remoteBySlug.set(entry.slug, entry)
+        }
+    }
+
+    const remoteIgdbIds = [...new Set([...remoteBySlug.values()].map((entry) => entry.igdbId))]
+    const existingByIgdbId = new Map(
+        (await catalog.byIgdbIds(remoteIgdbIds)).map((doc) => [doc.data.igdbId, doc]),
+    )
+
     const matchedIds: Array<string> = []
     const resolvedNames = new Map<string, string>()
     const missingRemote: Array<GameSearchResult> = []
+    const seenMissingIgdbIds = new Set<number>()
 
-    for (let offset = 0; offset < slugs.length; offset += 3) {
-        const matches = await Promise.all(
-            slugs.slice(offset, offset + 3).map(async (slug) => {
-                const doc = bySlug.get(slug)
-                if (doc) return { slug, id: doc.id, name: doc.data.name }
+    for (const slug of slugs) {
+        const doc = bySlug.get(slug)
+        if (doc) {
+            matchedIds.push(doc.id)
+            resolvedNames.set(slug, doc.data.name)
+            continue
+        }
 
-                const remote = await resolveMissingMentionGame(slug, hints.get(slug)).catch(
-                    () => undefined,
-                )
-                if (!remote) invalidField('Choose a valid game for every game mention.')
+        const remote = remoteBySlug.get(slug)
+        if (!remote) invalidField('Choose a valid game for every game mention.')
 
-                const existing = await catalog.byIgdbId(remote.igdbId)
-                if (existing) return { slug, id: existing.id, name: existing.data.name }
+        const existing = existingByIgdbId.get(remote.igdbId)
+        if (existing) {
+            matchedIds.push(existing.id)
+            resolvedNames.set(slug, existing.data.name)
+            continue
+        }
 
-                return { slug, id: catalogGameId(remote.igdbId), name: remote.name, remote }
-            }),
-        )
-        for (const { slug, id, name, remote } of matches) {
-            matchedIds.push(id)
-            resolvedNames.set(slug, name)
-            if (remote) missingRemote.push(remote)
+        matchedIds.push(catalogGameId(remote.igdbId))
+        resolvedNames.set(slug, remote.name)
+        if (!seenMissingIgdbIds.has(remote.igdbId)) {
+            seenMissingIgdbIds.add(remote.igdbId)
+            missingRemote.push(remote)
         }
     }
 
@@ -76,10 +101,14 @@ export async function resolvePostGames(
         plainTitle,
         gameMentions: matchedIds,
         async persistMissingGames() {
-            for (const remote of missingRemote) {
-                const existing = await catalog.byIgdbId(remote.igdbId)
-                if (!existing) await insertCatalogGame(remote)
-            }
+            if (missingRemote.length === 0) return
+            const existingNow = new Set(
+                (await catalog.byIgdbIds(missingRemote.map((entry) => entry.igdbId))).map(
+                    (doc) => doc.data.igdbId,
+                ),
+            )
+            for (const remote of missingRemote)
+                if (!existingNow.has(remote.igdbId)) await insertCatalogGame(remote)
         },
     }
 }
@@ -109,10 +138,16 @@ export async function validateGameMetrics(options: {
     if (!gameId || !previousMetrics) return
 
     const stats = content.collection('gameStats')
-    const [draft, published] = await Promise.all([
-        listAllCollectionItems(stats, 'draft'),
-        listAllCollectionItems(stats, 'published'),
+    const [draftHead, publishedHead] = await Promise.all([
+        content.head('draft'),
+        content.head('published'),
     ])
+    const filter = { game: gameId }
+    const sameHead = draftHead !== null && draftHead === publishedHead
+    const draft = await listAllCollectionItems(stats, 'draft', draftHead ?? undefined, filter)
+    const published = sameHead
+        ? draft
+        : await listAllCollectionItems(stats, 'published', publishedHead ?? undefined, filter)
     const relevantStats = [
         ...published,
         ...draft.filter((doc) => !ignoreDraftStatId || doc.id !== ignoreDraftStatId),
@@ -183,7 +218,10 @@ export async function validateGameStatsSave(options: {
     if (firstIssue) invalidField(firstIssue)
 
     const existing =
-        options.existing ?? (await listAllCollectionItems(content.collection('gameStats'), 'draft'))
+        options.existing ??
+        (await listAllCollectionItems(content.collection('gameStats'), 'draft', undefined, {
+            game: data.game,
+        }))
     for (const doc of existing) {
         if (doc.id === id) continue
 
@@ -192,25 +230,42 @@ export async function validateGameStatsSave(options: {
     }
 }
 
-async function gameStatsEntries() {
-    const stats = content.collection('gameStats')
-    const [draft, published] = await Promise.all([
-        listAllCollectionItems(stats, 'draft'),
-        listAllCollectionItems(stats, 'published'),
-    ])
-    return [...draft, ...published]
-}
-
 export async function validateGameRemoval(id: string) {
+    const stats = content.collection('gameStats')
     const posts = content.collection('posts')
-    const [stats, draftPosts, publishedPosts] = await Promise.all([
-        gameStatsEntries(),
-        listAllCollectionItems(posts, 'draft'),
-        listAllCollectionItems(posts, 'published'),
+    const [draftHead, publishedHead] = await Promise.all([
+        content.head('draft'),
+        content.head('published'),
     ])
-    if (
-        stats.some((item) => item.data.game === id) ||
-        [...draftPosts, ...publishedPosts].some((item) => item.data.gameMentions?.includes(id))
-    )
+    const sameHead = draftHead !== null && draftHead === publishedHead
+    const checks: Array<Promise<{ items: Array<unknown> }>> = [
+        stats.list({
+            ...(draftHead ? { revision: draftHead } : { ref: 'draft' }),
+            filter: { game: id },
+            limit: 1,
+        }),
+        posts.list({
+            ...(draftHead ? { revision: draftHead } : { ref: 'draft' }),
+            filter: { gameMentions: id },
+            limit: 1,
+        }),
+    ]
+    if (!sameHead) {
+        checks.push(
+            stats.list({
+                ...(publishedHead ? { revision: publishedHead } : { ref: 'published' }),
+                filter: { game: id },
+                limit: 1,
+            }),
+            posts.list({
+                ...(publishedHead ? { revision: publishedHead } : { ref: 'published' }),
+                filter: { gameMentions: id },
+                limit: 1,
+            }),
+        )
+    }
+
+    const pages = await Promise.all(checks)
+    if (pages.some((page) => page.items.length > 0))
         throw createError({ status: 409, statusText: 'Game is referenced by Game Stats or Posts' })
 }

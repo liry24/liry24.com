@@ -25,9 +25,9 @@ export default defineForm({
     onSubmit: adminFormSubmit(async ({ data: { id, leaseSession, data, gameConfig } }) => {
         let resolvedGameId: string
         let nextGameData: GameRecordData | undefined
-        let existing: GameCatalogItem | undefined
+        let existing: (GameCatalogItem & { version: number }) | undefined
         let remoteGame: GameSearchResult | undefined
-        let updatedExistingGame = false
+        let updatedExistingVersion: number | undefined
 
         const games = gameCatalog()
 
@@ -101,13 +101,14 @@ export default defineForm({
                 if (existing) {
                     if (!hasGameConfigDiff(existing.data, nextGameData)) return
 
-                    if (!(await games.update(existing.id, existing.data, nextGameData))) {
+                    const updated = await games.update(existing.id, existing.version, nextGameData)
+                    if (!updated) {
                         throw createError({
                             status: 409,
                             statusText: 'The game changed. Reload and try again.',
                         })
                     }
-                    updatedExistingGame = true
+                    updatedExistingVersion = updated.version
                     return
                 }
                 if (!remoteGame)
@@ -125,7 +126,7 @@ export default defineForm({
                     }
                     if (
                         inserted.data.metrics.length > 0 ||
-                        !(await games.update(inserted.id, inserted.data, merged))
+                        !(await games.update(inserted.id, inserted.version, merged))
                     ) {
                         throw createError({
                             status: 409,
@@ -135,8 +136,11 @@ export default defineForm({
                 }
             },
             async onSaveError() {
-                if (updatedExistingGame && existing && nextGameData)
-                    await games.update(existing.id, nextGameData, existing.data).catch(() => {})
+                if (updatedExistingVersion !== undefined && existing) {
+                    await games
+                        .update(existing.id, updatedExistingVersion, existing.data)
+                        .catch(() => {})
+                }
             },
         })
 

@@ -74,11 +74,17 @@ export default defineEventHandler(async (event) => {
         history.head({ ref: contentSchedulesRef }),
     ])
     const published = draft ? null : await history.head({ ref: 'published' })
-    const { items, schedules } = await listAdminCollection(input.model)
+    const revision = draft ?? published
+    const [docs, schedules] = await Promise.all([
+        revision ? listCollectionByName(input.model, 'draft', revision.id) : Promise.resolve([]),
+        content.schedules({ collection: input.model }),
+    ])
+    const items = docs
+        .slice()
+        .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
     const changes = orderChanges(items, input)
     if (!changes.length) return { ok: true }
 
-    const revision = draft ?? published
     if (!revision) throw orderConflict()
 
     const scheduledIds = new Set(

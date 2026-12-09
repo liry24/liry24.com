@@ -8,13 +8,23 @@ export default defineEventHandler(async (event): Promise<GameCatalogResponse> =>
 
     const statsCol = content.collection('gameStats')
     const postsCol = content.collection('posts')
-    const [items, draftStats, publishedStats, draftPosts, publishedPosts] = await Promise.all([
+    const [items, draftHead, publishedHead] = await Promise.all([
         gameCatalog().listOrdered(),
-        listAllCollectionItems(statsCol, 'draft'),
-        listAllCollectionItems(statsCol, 'published'),
-        listAllCollectionItems(postsCol, 'draft'),
-        listAllCollectionItems(postsCol, 'published'),
+        content.head('draft'),
+        content.head('published'),
     ])
+    const sameHead = draftHead !== null && draftHead === publishedHead
+    const [draftStats, publishedStats, draftPosts, publishedPosts] = sameHead
+        ? await Promise.all([
+              listAllCollectionItems(statsCol, 'draft', draftHead),
+              listAllCollectionItems(postsCol, 'draft', draftHead),
+          ]).then(([stats, posts]) => [stats, stats, posts, posts] as const)
+        : await Promise.all([
+              listAllCollectionItems(statsCol, 'draft', draftHead ?? undefined),
+              listAllCollectionItems(statsCol, 'published', publishedHead ?? undefined),
+              listAllCollectionItems(postsCol, 'draft', draftHead ?? undefined),
+              listAllCollectionItems(postsCol, 'published', publishedHead ?? undefined),
+          ])
 
     const postIdsByGame = new Map<string, Set<string>>()
     for (const post of [...draftPosts, ...publishedPosts]) {

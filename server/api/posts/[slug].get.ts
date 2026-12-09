@@ -4,7 +4,12 @@ import content from '#server/content'
 
 export default defineEventHandler(async (event): Promise<PostDetailResponse | Response> => {
     const slug = readDecodedRouterParam(event, 'slug', 'Post not found')
-    let revision = await getPublishedRevision()
+    const catalog = gameCatalog()
+    const [initialRevision, catalogRev] = await Promise.all([
+        getPublishedRevision(),
+        catalog.revision(),
+    ])
+    let revision = initialRevision
     if (!revision) throw createError({ status: 404, statusText: 'Post not found' })
 
     const collection = content.collection('posts')
@@ -31,13 +36,13 @@ export default defineEventHandler(async (event): Promise<PostDetailResponse | Re
 
     if (!full) throw createError({ status: 404, statusText: 'Post not found' })
 
-    if (applyPublicCacheHeaders(event, `post-${revision}-${full.digest}`))
+    if (applyPublicCacheHeaders(event, `post-${revision}-${full.digest}-g${catalogRev}`))
         return notModifiedResponse(event)
 
     const { generateSlugOnPublish: _generateSlugOnPublish, ...data } = full.data
     const [{ document, description }, games] = await Promise.all([
         getParsedPostContent(full.digest, full.body),
-        gameCatalog().byIds(data.gameMentions),
+        catalog.byIds(data.gameMentions),
     ])
     return {
         id: full.id,
