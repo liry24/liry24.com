@@ -297,7 +297,6 @@ const copyShareLink = () => {
                             </div>
 
                             <LazyGameStatsChart
-                                :key="activeMetric.key"
                                 :game="game.name"
                                 :metric="activeMetric"
                                 :periods="sortedPeriods"

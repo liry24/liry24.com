@@ -1,4 +1,5 @@
 type PortfolioModel = Exclude<PortfolioCollectionName, 'gameStats'>
+type HomePortfolioCollectionKey = Exclude<PortfolioModel, 'works'>
 
 type PortfolioDataGuards = {
     [K in PortfolioModel]: (data: CollectionDocumentData) => data is PortfolioItem<K>['data']
@@ -12,6 +13,29 @@ const portfolioDataGuards: PortfolioDataGuards = {
     socials: (data): data is SocialData => 'label' in data,
 }
 
+const isHomePortfolioCollectionKey = (model: PortfolioModel): model is HomePortfolioCollectionKey =>
+    model !== 'works'
+
+const isPortfolioCollectionResponse = (value: unknown): value is PortfolioCollectionResponse =>
+    typeof value === 'object' &&
+    value !== null &&
+    'items' in value &&
+    Array.isArray(value.items) &&
+    'total' in value &&
+    typeof value.total === 'number'
+
+const isHomePortfolioResponse = (value: unknown): value is HomePortfolioResponse =>
+    typeof value === 'object' &&
+    value !== null &&
+    'arts' in value &&
+    Array.isArray(value.arts) &&
+    'socials' in value &&
+    Array.isArray(value.socials) &&
+    'careers' in value &&
+    Array.isArray(value.careers) &&
+    'skills' in value &&
+    Array.isArray(value.skills)
+
 const emptyPortfolioCollection = (): PortfolioCollectionResponse => ({ items: [], total: 0 })
 
 export const usePortfolioData = async <Name extends PortfolioModel>(model: Name) => {
@@ -21,6 +45,20 @@ export const usePortfolioData = async <Name extends PortfolioModel>(model: Name)
     const asyncData = await useFetch<PortfolioCollectionResponse>(path, {
         key: `portfolio:${model}`,
         default: emptyPortfolioCollection,
+        getCachedData(key, nuxtApp) {
+            const cached: unknown = nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]
+            if (isPortfolioCollectionResponse(cached)) return cached
+
+            if (isHomePortfolioCollectionKey(model)) {
+                const home: unknown = nuxtApp.payload.data['portfolio:home']
+                if (isHomePortfolioResponse(home)) {
+                    const items = home[model]
+                    return { items, total: items.length }
+                }
+            }
+
+            return undefined
+        },
     })
 
     const data = computed<Array<PortfolioItem<Name>>>(() =>

@@ -1,3 +1,10 @@
+<script lang="ts">
+const chartTooltipConfig = {
+    portal: true,
+    content: { collisionPadding: 16, sticky: 'always' },
+} as const
+</script>
+
 <script setup lang="ts">
 const { game, metric, periods } = defineProps<{
     game: string
@@ -27,13 +34,13 @@ const tooltipData = (value: unknown) => {
         curve="monotone"
         :definition
         :height="280"
-        :tooltip="{ portal: true, content: { collisionPadding: 16, sticky: 'always' } }"
+        :tooltip="chartTooltipConfig"
         :aria-label="`${game} ${metric.label} history`"
     >
         <template #tooltip="{ primaryPoint }">
             <div
                 v-for="tip in [tooltipData(primaryPoint.datum)]"
-                :key="tip.period"
+                :key="0"
                 class="flex items-center gap-2.5"
             >
                 <img v-if="tip.imageSrc" :src="tip.imageSrc" alt="" class="size-8 object-contain" />

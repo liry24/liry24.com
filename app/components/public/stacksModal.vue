@@ -99,7 +99,11 @@ const logos = computed(() => [
 </script>
 
 <template>
-    <UModal :ui="{ content: 'py-8 px-12 flex flex-col gap-8 divide-y-0 items-center' }">
+    <UModal
+        title="Stacks"
+        description="Technologies and tools powering this site."
+        :ui="{ content: 'py-8 px-12 flex flex-col gap-8 divide-y-0 items-center' }"
+    >
         <slot />
 
         <template #content>
@@ -112,7 +116,12 @@ const logos = computed(() => [
                     :text="logo.name"
                     :delay-duration="50"
                 >
-                    <NuxtLink :to="logo.href" target="_blank">
+                    <NuxtLink
+                        :to="logo.href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        :aria-label="logo.name"
+                    >
                         <NuxtImg :src="logoSource(logo.logo)" alt="" class="size-9" />
                     </NuxtLink>
                 </UTooltip>

@@ -244,6 +244,7 @@ defineOgImage('Public.takumi')
                         :key="game.id"
                         :game="game.data"
                         :periods="game.periods"
+                        @open="modalGameStats.open({ game: game.data, periods: game.periods })"
                     />
                 </div>
             </section>
