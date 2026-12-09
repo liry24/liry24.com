@@ -10,24 +10,16 @@ const careerFormSchema = z.object({
 })
 
 export default defineForm({
-    schema: careerFormSchema,
-    authorize: authorizeAdminForm,
-    honeypot: false,
-    rateLimit: false,
+    ...adminFormOptions,
     store: false,
-    maxBytes: 262_144,
-    onSubmit: async (submission) => {
-        try {
-            const { id, leaseSession, data } = submission.data
-            const savedId = await saveUnkeyedEntryDraft(content.collection('careers'), {
-                id,
-                order: data.order,
-                session: leaseSession,
-                fields: (order) => ({ ...data, order }),
-            })
-            return Response.json({ id: savedId }, { status: 201 })
-        } catch (error) {
-            return handleFormDomainError(error)
-        }
-    },
+    schema: careerFormSchema,
+    onSubmit: adminFormSubmit(async ({ data: { id, leaseSession, data } }) => {
+        const savedId = await saveUnkeyedEntryDraft(content.collection('careers'), {
+            id,
+            order: data.order,
+            session: leaseSession,
+            fields: (order) => ({ ...data, order }),
+        })
+        return Response.json({ id: savedId }, { status: 201 })
+    }),
 })

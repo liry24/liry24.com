@@ -169,6 +169,7 @@ export async function validateGameStatsSave(options: {
     id: string
     data: Omit<GameStatsRecordData, 'order'>
     game?: GameRecordData
+    existing?: ReadonlyArray<{ id: string; data: GameStatsRecordData }>
 }) {
     const { id, data } = options
     if (data.start && data.end && Date.parse(data.start) > Date.parse(data.end))
@@ -181,7 +182,8 @@ export async function validateGameStatsSave(options: {
     const firstIssue = issues[0]
     if (firstIssue) invalidField(firstIssue)
 
-    const existing = await listAllCollectionItems(content.collection('gameStats'), 'draft')
+    const existing =
+        options.existing ?? (await listAllCollectionItems(content.collection('gameStats'), 'draft'))
     for (const doc of existing) {
         if (doc.id === id) continue
 

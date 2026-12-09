@@ -10,24 +10,16 @@ const skillFormSchema = z.object({
 })
 
 export default defineForm({
-    schema: skillFormSchema,
-    authorize: authorizeAdminForm,
-    honeypot: false,
-    rateLimit: false,
+    ...adminFormOptions,
     store: false,
-    maxBytes: 262_144,
-    onSubmit: async (submission) => {
-        try {
-            const { id, leaseSession, data } = submission.data
-            const savedId = await saveUnkeyedEntryDraft(content.collection('skills'), {
-                id,
-                order: data.order,
-                session: leaseSession,
-                fields: (order) => ({ ...data, order }),
-            })
-            return Response.json({ id: savedId }, { status: 201 })
-        } catch (error) {
-            return handleFormDomainError(error)
-        }
-    },
+    schema: skillFormSchema,
+    onSubmit: adminFormSubmit(async ({ data: { id, leaseSession, data } }) => {
+        const savedId = await saveUnkeyedEntryDraft(content.collection('skills'), {
+            id,
+            order: data.order,
+            session: leaseSession,
+            fields: (order) => ({ ...data, order }),
+        })
+        return Response.json({ id: savedId }, { status: 201 })
+    }),
 })
