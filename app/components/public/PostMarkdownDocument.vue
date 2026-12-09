@@ -1,14 +1,10 @@
-<script setup lang="ts">
+<script lang="ts">
 import type { NodeTransform } from 'comark'
 import { components as comarkUiComponents } from 'comark-ui/vue/lazy'
 
 import 'comark-ui/style.css'
 
 import GameMention from './GameMention.global.vue'
-
-defineProps<{
-    value: PostRenderedDocument
-}>()
 
 // @comark/vue resolves the `components` prop before Nuxt UI's global Prose components,
 // so comark-ui's heading (comark-links) and code block (comark-code) renderers would
@@ -29,6 +25,12 @@ const transformNode: NodeTransform = ({ tag, props }) => {
     if (/^h[1-6]$/u.test(tag) && typeof props.anchor === 'object' && props.anchor !== null)
         return { props: { ...props, anchor: true } }
 }
+</script>
+
+<script setup lang="ts">
+defineProps<{
+    value: PostRenderedDocument
+}>()
 </script>
 
 <template>

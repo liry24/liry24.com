@@ -81,6 +81,15 @@ const progressFillRef = useTemplateRef('progressFillRef')
 const activeIndex = ref(0)
 const hovered = ref(false)
 const { focused } = useFocusWithin(figureRef)
+const figureVisible = useElementVisibility(figureRef)
+
+const onPointerEnter = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse') hovered.value = true
+}
+
+const onPointerLeave = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse') hovered.value = false
+}
 
 const slideGeneration = ref(0)
 const slideStates = reactive<Record<string, ShowcaseSlideLoadState>>({})
@@ -137,6 +146,7 @@ const bindSlideElement = (key: string, el: unknown) => {
         slideElements.delete(key)
         return
     }
+    if (slideElements.get(key) === el) return
 
     slideElements.set(key, el)
     const checkLoaded = () => {
@@ -234,7 +244,7 @@ const formattedCounter = computed(() => {
     return `${String(activeIndex.value + 1).padStart(pad, '0')} / ${String(total).padStart(pad, '0')}`
 })
 
-const showProgressBar = computed(() => slides.value.length > 1 && reducedMotion.value !== 'reduce')
+const showProgressBar = computed(() => slides.value.length > 1)
 
 const shouldAutoRotate = computed(() =>
     canAutoRotateShowcase({
@@ -242,7 +252,7 @@ const shouldAutoRotate = computed(() =>
         slideLoadState: currentLoadState.value,
         hovered: hovered.value,
         focused: focused.value,
-        documentHidden: visibility.value === 'hidden',
+        documentHidden: visibility.value === 'hidden' || !figureVisible.value,
         reducedMotion: reducedMotion.value === 'reduce',
     }),
 )
@@ -310,17 +320,17 @@ const preloadImage = (source: { src?: string; srcset?: string; sizes?: string })
 }
 
 watch(
-    [activeIndex, () => slides.value],
-    () => {
-        if (!import.meta.client || slides.value.length <= 1) return
-        const nextSlideItem = slides.value[(activeIndex.value + 1) % slides.value.length]
+    [activeIndex, () => slides.value, currentLoadState],
+    ([, currentSlides, loadState]) => {
+        if (!import.meta.client || currentSlides.length <= 1 || loadState === 'loading') return
+        const nextSlideItem = currentSlides[(activeIndex.value + 1) % currentSlides.length]
         if (nextSlideItem) {
             preloadImage(nextSlideItem)
             preloadImage({ src: nextSlideItem.depthSrc })
         }
-        if (slides.value.length > 2) {
+        if (currentSlides.length > 2) {
             const prevSlideItem =
-                slides.value[(activeIndex.value - 1 + slides.value.length) % slides.value.length]
+                currentSlides[(activeIndex.value - 1 + currentSlides.length) % currentSlides.length]
             if (prevSlideItem) {
                 preloadImage(prevSlideItem)
                 preloadImage({ src: prevSlideItem.depthSrc })
@@ -344,8 +354,8 @@ watch(
             <figure
                 ref="figureRef"
                 class="bg-muted/50 ring-default/70 relative aspect-4/5 max-h-120 w-full overflow-hidden rounded-2xl ring-1 sm:aspect-16/10 sm:max-h-112 lg:aspect-auto lg:h-full lg:max-h-none"
-                @mouseenter="hovered = true"
-                @mouseleave="hovered = false"
+                @pointerenter="onPointerEnter"
+                @pointerleave="onPointerLeave"
             >
                 <div
                     aria-hidden="true"
@@ -387,7 +397,10 @@ watch(
                             :src-depth="currentSlide.depthSrc"
                             :alt="currentSlide.title"
                             :disabled="
-                                !mounted || reducedMotion === 'reduce' || !currentSlide.depthSrc
+                                !mounted ||
+                                !figureVisible ||
+                                reducedMotion === 'reduce' ||
+                                !currentSlide.depthSrc
                             "
                             trigger="hover gyro"
                             trigger-hover-target="document"
@@ -453,7 +466,7 @@ watch(
                     v-if="showProgressBar"
                     aria-hidden="true"
                     data-testid="showcase-progress"
-                    class="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-0.75 bg-white/15"
+                    class="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-0.75 bg-white/15 motion-reduce:hidden"
                 >
                     <div
                         ref="progressFillRef"
