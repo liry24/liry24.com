@@ -1,26 +1,32 @@
 <script setup lang="ts">
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'
+import type { FileUIPart } from 'ai'
 import type { PromptInputSubmitEvent } from 'vite-hub/ui'
 
 import 'vite-hub/ui/styles.css'
 
 const input = ref('')
+const files = ref<ReadonlyArray<FileUIPart>>([])
+const chatId = ref(crypto.randomUUID())
 const agent = useAgent('assistant')
-const { messages, status, error, sendMessage, stop, clearError, addToolApprovalResponse } = useChat(
-    agent,
-    {
-        sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    },
-)
+const {
+    messages,
+    status,
+    error,
+    sendMessage,
+    regenerate,
+    stop,
+    clearError,
+    addToolApprovalResponse,
+} = useChat(agent, () => ({
+    id: chatId.value,
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+}))
 const decidedApprovals = reactive(new Set<string>())
 
 function extractApprovalId(part: unknown): string | undefined {
-    if (typeof part !== 'object' || part === null || !('approval' in part)) return undefined
-
-    const { approval } = part
-    if (typeof approval !== 'object' || approval === null || !('id' in approval)) return undefined
-
-    return typeof approval.id === 'string' && approval.id ? approval.id : undefined
+    const id = (part as { approval?: { id?: unknown } } | null)?.approval?.id
+    return typeof id === 'string' && id ? id : undefined
 }
 
 async function respondToToolApproval(part: unknown, approved: boolean) {
@@ -32,7 +38,7 @@ async function respondToToolApproval(part: unknown, approved: boolean) {
         await addToolApprovalResponse({ id: approvalId, approved })
     } catch (error_) {
         decidedApprovals.delete(approvalId)
-        throw error_
+        toastAdminError(error_, 'Could not submit tool approval.')
     }
 }
 
@@ -45,17 +51,26 @@ const busy = computed(() => status.value === 'submitted' || status.value === 'st
 
 const handleSubmit = async (payload: PromptInputSubmitEvent) => {
     const text = payload.text.trim()
-    if (!text && payload.files.length === 0) return
+    const rawFiles = payload.files
+    if (!text && rawFiles.length === 0) return
+
+    let preparedFiles: Array<FileUIPart> | undefined
+    if (rawFiles.length > 0) {
+        const prepared = await prepareAssistantFiles(rawFiles)
+        if (!prepared.ok) {
+            toastAdminError(prepared.error, 'Attached files are too large.')
+            return
+        }
+        preparedFiles = prepared.files
+    }
 
     clearError()
     input.value = ''
-    if (text) {
-        if (payload.files.length > 0) await sendMessage({ text, files: [...payload.files] })
-        else await sendMessage({ text })
+    files.value = []
 
-        return
-    }
-    await sendMessage({ files: [...payload.files] })
+    if (text && preparedFiles?.length) await sendMessage({ text, files: preparedFiles })
+    else if (text) await sendMessage({ text })
+    else if (preparedFiles?.length) await sendMessage({ files: preparedFiles })
 }
 
 watch(error, (currentError) => {
@@ -67,8 +82,10 @@ watch(error, (currentError) => {
 const resetConversation = async () => {
     await stop()
     clearError()
-    messages.value = []
+    decidedApprovals.clear()
+    files.value = []
     input.value = ''
+    chatId.value = crypto.randomUUID()
 }
 
 useHead({ title: 'Assistant' })
@@ -99,10 +116,12 @@ useHead({ title: 'Assistant' })
         </template>
 
         <template #body>
-            <div class="border-default min-h-0 flex-1 overflow-y-auto rounded-lg border p-4">
+            <div
+                class="border-default flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border p-4"
+            >
                 <div
                     v-if="messages.length === 0"
-                    class="mx-auto flex min-h-full w-full max-w-sm flex-col items-center justify-center gap-3 py-8 text-center"
+                    class="mx-auto flex min-h-full w-full max-w-sm flex-1 flex-col items-center justify-center gap-3 overflow-y-auto py-8 text-center"
                 >
                     <AdminHairlineFigure
                         kind="riffle"
@@ -113,7 +132,7 @@ useHead({ title: 'Assistant' })
                         Ask agent to inspect collections, draft posts, or prepare updates.
                     </p>
                 </div>
-                <Chat v-else :messages="messages" :status="status">
+                <Chat v-else :messages="messages" :status="status" class="min-h-0 flex-1">
                     <template #tool="step">
                         <div
                             v-if="step.status === 'waiting' && extractApprovalId(step.part)"
@@ -159,10 +178,12 @@ useHead({ title: 'Assistant' })
 
             <PromptInput
                 v-model="input"
+                v-model:files="files"
                 :status="status"
                 placeholder="Ask the editorial assistant…"
                 @submit="handleSubmit"
                 @stop="stop"
+                @retry="regenerate()"
             />
         </template>
     </UDashboardPanel>

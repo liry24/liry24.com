@@ -5,12 +5,13 @@ export async function searchIconify(
     query: string,
     signal: AbortSignal,
     prefix?: string,
+    limit = 32,
 ): Promise<Array<string>> {
     const trimmed = query.trim()
     if (!trimmed) return []
 
     const url = new URL('https://api.iconify.design/search')
-    url.search = new URLSearchParams({ query: trimmed, limit: '32' }).toString()
+    url.search = new URLSearchParams({ query: trimmed, limit: String(limit) }).toString()
     if (prefix) url.searchParams.set('prefix', prefix)
 
     const timeoutSignal =

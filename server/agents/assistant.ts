@@ -1,17 +1,21 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import type { GoogleGenerativeAIProviderSettings } from '@ai-sdk/google'
 import type { LanguageModel } from 'ai'
-import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test'
 import { log } from 'evlog'
 import { defineAgent } from 'vite-hub/agent'
-import { budget, content, usage } from 'vite-hub/agent/capabilities'
+import { budget, content } from 'vite-hub/agent/capabilities'
 import { authenticated } from 'vite-hub/auth/agent'
 import { webChat } from 'vite-hub/channels/adapters'
 
 import { editorialContext } from '../capabilities/editorialContext.js'
 import { iconify } from '../capabilities/iconify.js'
 
-function createOfflineMockModel(): MockLanguageModelV4 {
+const maxDiagnosticReadBytes = 4096
+const maxDiagnosticChars = 1024
+const maxChatBodyBytes = 6 * 1024 * 1024
+
+async function createOfflineMockModel(): Promise<LanguageModel> {
+    const { convertArrayToReadableStream, MockLanguageModelV4 } = await import('ai/test')
     const replyText =
         'Content assistant ready (offline test mode). Draft edits with content tools first and confirm before publishing or scheduling.'
 
@@ -42,6 +46,35 @@ function createOfflineMockModel(): MockLanguageModelV4 {
     })
 }
 
+async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+    const reader = response.body?.getReader()
+    if (!reader) return ''
+
+    const decoder = new TextDecoder()
+    let received = 0
+    let text = ''
+    try {
+        while (received < maxBytes) {
+            const chunk = await reader.read()
+            if (chunk.done) break
+            const value: unknown = chunk.value
+            if (!ArrayBuffer.isView(value)) continue
+            const remaining = maxBytes - received
+            const slice = new Uint8Array(
+                value.buffer,
+                value.byteOffset,
+                Math.min(value.byteLength, remaining),
+            )
+            text += decoder.decode(slice, { stream: true })
+            received += slice.byteLength
+        }
+        text += decoder.decode()
+    } finally {
+        await reader.cancel().catch(() => {})
+    }
+    return text
+}
+
 function createGoogleDiagnosticFetch(
     apiKey: string,
 ): NonNullable<GoogleGenerativeAIProviderSettings['fetch']> {
@@ -49,10 +82,10 @@ function createGoogleDiagnosticFetch(
         try {
             const response = await globalThis.fetch(input, init)
             if (!response.ok) {
-                const detail = await response
-                    .clone()
-                    .text()
-                    .then((body) => body.slice(0, 1024).replaceAll(apiKey, '[redacted]'))
+                const detail = await readBoundedText(response.clone(), maxDiagnosticReadBytes)
+                    .then((body) =>
+                        body.replaceAll(apiKey, '[redacted]').slice(0, maxDiagnosticChars),
+                    )
                     .catch(() => '')
                 log.error({
                     event: 'assistant.google.http_error',
@@ -104,12 +137,12 @@ export default defineAgent({
         content(),
         iconify,
         editorialContext,
-        budget({ tokens: { total: 100_000 }, mode: 'enforce', pricing: false }),
-        usage({ pricing: false }),
+        budget({ tokens: { total: 100_000, output: 16_384 }, mode: 'enforce', pricing: false }),
     ],
     channels: {
         web: webChat({
             route: {
+                maxBodyBytes: maxChatBodyBytes,
                 admission: {
                     authenticate: async ({ request }) =>
                         (await resolveAdminSession(request)) ?? false,
@@ -127,6 +160,7 @@ export default defineAgent({
             'Always save changes as drafts first, verify fields match collection schemas, and ask for explicit confirmation before publishing or scheduling.',
         ].join('\n'),
         execution: {
+            stepLimit: 12,
             callSettings: {
                 maxRetries: 1,
                 providerOptions: {
@@ -138,12 +172,12 @@ export default defineAgent({
                 },
             },
         },
-        model: (): LanguageModel => {
-            if (isSyntheticRuntime()) return createOfflineMockModel()
+        model: async (): Promise<LanguageModel> => {
+            if (isSyntheticRuntime()) return await createOfflineMockModel()
 
             const apiKey = readEditorialApiKey()
             if (!apiKey) {
-                if (import.meta.dev) return createOfflineMockModel()
+                if (import.meta.dev) return await createOfflineMockModel()
 
                 throw createError({
                     status: 503,
