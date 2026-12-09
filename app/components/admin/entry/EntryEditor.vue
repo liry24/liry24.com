@@ -139,7 +139,16 @@ async function save() {
         if (lease.sessionId) submission.leaseSession = lease.sessionId
         if (gameConfig) submission.gameConfig = gameConfig
         const [error] = await submitForm(meta.value.endpoint, submission)
-        if (error) failed = { message: error.message, fields: fieldErrors(error) }
+        if (error) {
+            const rawFields = fieldErrors(error)
+            failed = {
+                message: error.message,
+                fields:
+                    props.model === 'gameStats'
+                        ? (stats.value?.mapServerErrors(rawFields) ?? rawFields)
+                        : rawFields,
+            }
+        }
     } catch (error) {
         failed = { message: adminErrorMessage(error, 'Could not save draft.') }
     } finally {
@@ -229,6 +238,7 @@ async function save() {
                 :catalog-items="catalogItems"
                 :catalog-meta="catalogMeta"
                 @busy="uploading = $event"
+                @dirty="lease.markInput()"
             />
             <AdminEntrySlug
                 v-if="hasSlug"

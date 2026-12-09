@@ -5,6 +5,16 @@ type AdminLeaseAction =
     | { action: 'report'; session: string; kind: 'view' | 'edit'; input?: boolean }
     | { action: 'release'; session: string }
 
+interface LeaseTarget {
+    collection: ContentCollectionName
+    id: string
+}
+
+const VISIBLE_HEARTBEAT_MS = 15_000
+const HIDDEN_HEARTBEAT_MS = 60_000
+const INITIAL_RETRY_MS = 5000
+const MAX_RETRY_MS = 60_000
+
 function leaseEndpoint(collection: ContentCollectionName, id: string) {
     return `/api/admin/content/${encodeURIComponent(collection)}/${encodeURIComponent(id)}/session`
 }
@@ -25,7 +35,6 @@ export function useAdminContentLease(options: {
     id: MaybeRefOrGetter<string | undefined>
     active?: MaybeRefOrGetter<boolean>
 }) {
-    const toast = useToast()
     const sessionId = import.meta.client ? crypto.randomUUID() : ''
     const editing = ref(false)
     const holder = ref<ContentSession | null>(null)
@@ -35,38 +44,64 @@ export function useAdminContentLease(options: {
         Boolean(holder.value && holder.value.session !== sessionId && !editing.value),
     )
 
-    let timer: ReturnType<typeof setTimeout> | undefined
     let dirtySinceReport = false
-    let activeTarget: { collection: ContentCollectionName; id: string } | null = null
+    let activeTarget: LeaseTarget | null = null
     let disposed = false
+    let generation = 0
+    let retryDelayMs = INITIAL_RETRY_MS
+    let pendingRelease: Promise<void> | null = null
+    let scheduledAction: 'report' | 'acquire' = 'report'
+    const timerDelay = ref(VISIBLE_HEARTBEAT_MS)
+
+    const { start: startTimer, stop: stopTimer } = useTimeoutFn(
+        () => {
+            if (!activeTarget || disposed) return
+            if (scheduledAction === 'acquire') void acquire(activeTarget, false, generation)
+            else void sendReport(generation)
+        },
+        timerDelay,
+        { immediate: false },
+    )
 
     const clearHeartbeat = () => {
-        if (timer) {
-            clearTimeout(timer)
-            timer = undefined
-        }
+        stopTimer()
     }
 
-    const scheduleHeartbeat = () => {
+    const scheduleHeartbeat = (mode: 'report' | 'acquire' = 'report', delayOverride?: number) => {
         clearHeartbeat()
         if (!import.meta.client || disposed || !activeTarget) return
 
-        const interval = document.visibilityState === 'hidden' ? 60_000 : 15_000
-        timer = setTimeout(() => {
-            void sendReport()
-        }, interval)
+        scheduledAction = mode
+        timerDelay.value =
+            delayOverride ??
+            (document.visibilityState === 'hidden' ? HIDDEN_HEARTBEAT_MS : VISIBLE_HEARTBEAT_MS)
+        startTimer()
     }
+
+    const isCurrent = (target: LeaseTarget, gen: number) =>
+        !disposed &&
+        gen === generation &&
+        activeTarget?.collection === target.collection &&
+        activeTarget?.id === target.id
 
     const applyState = (state: ContentDocumentSessions) => {
         editing.value = state.editing
         holder.value = state.holder
     }
 
-    const acquire = async (
-        target: { collection: ContentCollectionName; id: string },
-        takeover = false,
-    ) => {
+    const acquire = async (target: LeaseTarget, takeover = false, gen = ++generation) => {
         if (!import.meta.client || !sessionId || disposed) return
+        clearHeartbeat()
+
+        if (pendingRelease) {
+            try {
+                await pendingRelease
+            } catch {
+                // Ignore release failures; proceed with acquire.
+            }
+        }
+        if (!isCurrent(target, gen)) return
+
         try {
             const payload: AdminLeaseAction = {
                 action: 'acquire',
@@ -74,25 +109,20 @@ export function useAdminContentLease(options: {
             }
             if (takeover) payload.takeover = true
             const state = await postLeaseAction(target.collection, target.id, payload)
-            if (
-                disposed ||
-                activeTarget?.collection !== target.collection ||
-                activeTarget?.id !== target.id
-            )
-                return
+            if (!isCurrent(target, gen)) return
+            retryDelayMs = INITIAL_RETRY_MS
             applyState(state)
-            scheduleHeartbeat()
+            scheduleHeartbeat('report')
         } catch (error) {
-            if (takeover) {
-                toast.add({
-                    title: adminErrorMessage(error, 'Could not take over editing.'),
-                    color: 'error',
-                })
-            }
+            if (takeover) toastAdminError(error, 'Could not take over editing.')
+            if (!isCurrent(target, gen)) return
+            const delay = retryDelayMs
+            retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_MS)
+            scheduleHeartbeat('acquire', delay)
         }
     }
 
-    async function sendReport() {
+    async function sendReport(gen = generation) {
         if (!import.meta.client || !sessionId || disposed || !activeTarget) return
         const target = activeTarget
         const input = dirtySinceReport
@@ -104,29 +134,25 @@ export function useAdminContentLease(options: {
                 kind: editing.value ? 'edit' : 'view',
                 input,
             })
-            if (
-                disposed ||
-                activeTarget?.collection !== target.collection ||
-                activeTarget?.id !== target.id
-            )
-                return
+            if (!isCurrent(target, gen)) return
+            retryDelayMs = INITIAL_RETRY_MS
             applyState(state)
         } catch {
             if (input) dirtySinceReport = true
         } finally {
-            scheduleHeartbeat()
+            if (isCurrent(target, gen)) scheduleHeartbeat('report')
         }
     }
 
-    const releaseTarget = (
-        target: { collection: ContentCollectionName; id: string } | null,
-        keepalive = false,
-    ) => {
-        if (!import.meta.client || !sessionId || !target) return
+    const releaseTarget = (target: LeaseTarget | null, keepalive = false) => {
+        generation += 1
         clearHeartbeat()
         dirtySinceReport = false
+        retryDelayMs = INITIAL_RETRY_MS
         holder.value = null
         editing.value = false
+        if (!import.meta.client || !sessionId || !target) return
+
         const url = leaseEndpoint(target.collection, target.id)
         const payload = JSON.stringify({ action: 'release', session: sessionId })
         if (keepalive && typeof fetch === 'function') {
@@ -139,13 +165,19 @@ export function useAdminContentLease(options: {
             }).catch(() => undefined)
             return
         }
-        void $fetch(url, {
+        const request = $fetch(url, {
             method: 'POST',
             body: { action: 'release', session: sessionId },
-        }).catch(() => undefined)
+        })
+            .then(() => undefined)
+            .catch(() => undefined)
+            .finally(() => {
+                if (pendingRelease === request) pendingRelease = null
+            })
+        pendingRelease = request
     }
 
-    const target = computed<{ collection: ContentCollectionName; id: string } | null>(() => {
+    const target = computed<LeaseTarget | null>(() => {
         const isActive = options.active === undefined ? true : Boolean(toValue(options.active))
         const rawId = toValue(options.id)?.trim()
         if (!isActive || !rawId) return null
@@ -164,21 +196,29 @@ export function useAdminContentLease(options: {
             { immediate: true },
         )
 
-        const onVisibilityChange = () => {
-            if (!activeTarget) return
-            if (document.visibilityState === 'visible') void sendReport()
-            else scheduleHeartbeat()
-        }
-        const onPageHide = () => {
+        useEventListener(document, 'visibilitychange', () => {
+            if (!activeTarget || disposed) return
+            if (document.visibilityState === 'visible') {
+                if (scheduledAction === 'acquire') void acquire(activeTarget)
+                else void sendReport()
+            } else scheduleHeartbeat(scheduledAction)
+        })
+
+        useEventListener(window, 'pagehide', () => {
             releaseTarget(activeTarget, true)
             activeTarget = null
-        }
-        document.addEventListener('visibilitychange', onVisibilityChange)
-        window.addEventListener('pagehide', onPageHide)
+        })
+
+        useEventListener(window, 'pageshow', (event: PageTransitionEvent) => {
+            if (!event.persisted || disposed) return
+            const next = target.value
+            if (!next) return
+            activeTarget = next
+            void acquire(next)
+        })
+
         onBeforeUnmount(() => {
             disposed = true
-            document.removeEventListener('visibilitychange', onVisibilityChange)
-            window.removeEventListener('pagehide', onPageHide)
             releaseTarget(activeTarget)
             activeTarget = null
         })

@@ -86,7 +86,14 @@ async function save() {
             metrics: collected.metrics,
         }
         const [error] = await submitForm('game', { id: props.item.id, data: payload })
-        if (error) failed = { message: error.message, fields: fieldErrors(error) }
+        if (error) {
+            failed = {
+                message: error.message,
+                fields: mapGameMetricServerErrors(fieldErrors(error), metricsDraft.value, {
+                    metricsSourcePrefix: 'data.metrics',
+                }),
+            }
+        }
     } catch (error) {
         failed = { message: adminErrorMessage(error, 'Could not save game settings.') }
     } finally {

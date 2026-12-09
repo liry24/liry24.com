@@ -2,20 +2,17 @@
 import type { ContentSchedule } from 'vite-hub/content'
 
 const open = defineModel<boolean>('open', { required: true })
-const props = withDefaults(
-    defineProps<{
-        schedules?: Array<ContentSchedule>
-        busy?: boolean
-        saving?: boolean
-        finalFocus?: () => HTMLElement | null
-    }>(),
-    {
-        schedules: () => [],
-        busy: false,
-        saving: false,
-        finalFocus: undefined,
-    },
-)
+const {
+    schedules = [],
+    busy = false,
+    saving = false,
+    finalFocus,
+} = defineProps<{
+    schedules?: Array<ContentSchedule>
+    busy?: boolean
+    saving?: boolean
+    finalFocus?: () => HTMLElement | null
+}>()
 const emit = defineEmits<{
     schedule: [at: string]
     unschedule: [scheduleId: string]
@@ -24,14 +21,19 @@ const emit = defineEmits<{
 const localInput = ref('')
 const validationError = ref('')
 
-watch(open, (value) => {
-    if (!value) return
-    validationError.value = ''
-    localInput.value = defaultScheduleLocalInput()
-})
+watch(
+    () => [open.value, schedules.length] as const,
+    ([isOpen, count], previous) => {
+        if (!isOpen) return
+        if (!previous?.[0] || (count === 0 && previous[1] > 0)) {
+            validationError.value = ''
+            localInput.value = defaultScheduleLocalInput()
+        }
+    },
+)
 
 const handleSubmit = () => {
-    if (props.schedules.length > 0) return
+    if (schedules.length > 0) return
 
     validationError.value = ''
     const at = toIsoFromLocalInput(localInput.value)
