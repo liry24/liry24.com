@@ -1,8 +1,7 @@
-import type { ComarkPlugin, ElementNodeAttributes, Node } from 'comark'
+import type { ComarkPlugin, ElementNodeAttributes } from 'comark'
 import type { ComponentInfo, PresetOptions } from 'comark-ui'
 import { componentInfo } from 'comark-ui'
 import comarkUi from 'comark-ui/vue'
-import security from 'comark/plugins/security'
 
 const forbiddenDynamicAttrs = new Set(['as', ':as', ':to', ':copy', ':href', ':src'])
 
@@ -70,18 +69,6 @@ const renderedAllowedTags = new Set<string>([
 ])
 renderedAllowedTags.delete('diagram')
 
-const preSecurity = security({
-    allowedTags: [...authoredComponentTags],
-    allowedProtocols: ['http', 'https', 'mailto'],
-    allowDataImages: false,
-})
-
-const postSecurity = security({
-    allowedTags: [...renderedAllowedTags],
-    allowedProtocols: ['http', 'https', 'mailto'],
-    allowDataImages: false,
-})
-
 function sanitizeComponentNodeAttrs(
     tag: string,
     attrs: ElementNodeAttributes,
@@ -95,54 +82,42 @@ function sanitizeComponentNodeAttrs(
 
         if (lower === 'to' && !['card', 'chip', 'cite', 'ref'].includes(tag)) continue
 
-        if ((lower === 'to' || lower === 'href') && !isSafeComponentDestination(value)) continue
-
-        if (lower === 'src' && typeof value === 'string' && !isSafeComponentDestination(value))
+        if (
+            (lower === 'to' || lower === 'href' || lower === 'src') &&
+            !isSafeComponentDestination(value)
+        )
             continue
 
-        if (lower === 'copy' && tag !== 'data-table' && tag !== 'table') continue
+        if (lower === 'copy' && tag !== 'data-table') continue
 
         cleaned[name] = value
     }
     return cleaned
 }
 
-function sanitizePostTreeNodes(nodes: Array<Node>, phase: 'authored' | 'rendered') {
-    for (const node of nodes) {
-        if (typeof node === 'string' || node[0] === null) continue
-
-        if (node[0] === 'game-mention') {
-            normalizeGameMentionNode(node)
-            continue
-        }
-        const [tag, attrs, ...children] = node
-        const lowerTag = tag.toLowerCase()
+function sanitizeAttrsForPhase(phase: 'authored' | 'rendered') {
+    return (lowerTag: string, attrs: ElementNodeAttributes): ElementNodeAttributes => {
         const isProse =
             proseTagSet.has(lowerTag) &&
             (phase === 'authored' || !renderedUiComponentTags.has(lowerTag))
-        node[1] = isProse
+        return isProse
             ? sanitizeProseNodeAttrs(lowerTag, attrs)
             : sanitizeComponentNodeAttrs(lowerTag, attrs)
-        sanitizePostTreeNodes(children, phase)
     }
 }
 
-const preSanitizePlugin: ComarkPlugin = {
+const preSanitizePlugin: ComarkPlugin = createPostSanitizePlugin({
     name: 'liry24-post-pre-sanitize',
+    allowedTags: [...authoredComponentTags],
     markdownItPlugins: [gameMentionRule],
-    async post(state) {
-        await preSecurity.post?.(state)
-        sanitizePostTreeNodes(state.tree.nodes, 'authored')
-    },
-}
+    sanitizeAttrs: sanitizeAttrsForPhase('authored'),
+})
 
-const postSanitizePlugin: ComarkPlugin = {
+const postSanitizePlugin: ComarkPlugin = createPostSanitizePlugin({
     name: 'liry24-post-post-sanitize',
-    async post(state) {
-        await postSecurity.post?.(state)
-        sanitizePostTreeNodes(state.tree.nodes, 'rendered')
-    },
-}
+    allowedTags: [...renderedAllowedTags],
+    sanitizeAttrs: sanitizeAttrsForPhase('rendered'),
+})
 
 export const postMarkdownPlugins: Array<ComarkPlugin> = [
     preSanitizePlugin,

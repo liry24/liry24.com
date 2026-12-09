@@ -28,17 +28,13 @@ const data = computed(() =>
 )
 
 if (!data.value) throw createError({ status: 404, statusText: 'Post not found' })
-defineOgImage(
-    'Post.takumi',
-    {
-        title: data.value.plainTitle || data.value.title || 'Post',
-        description: post.value?.description,
-        date: data.value.date?.slice(0, 10),
-        tags: data.value.tags.filter((tag): tag is string => Boolean(tag)).slice(0, 3),
-        cover: mediaUrl(data.value.cover),
-    },
-    { width: 1200, height: 630 },
-)
+defineOgImage('Post.takumi', {
+    title: data.value.plainTitle || data.value.title || 'Post',
+    description: post.value?.description,
+    date: data.value.date?.slice(0, 10),
+    tags: data.value.tags.filter((tag): tag is string => Boolean(tag)).slice(0, 3),
+    cover: mediaUrl(data.value.cover),
+})
 
 if (post.value?.url && post.value.url !== route.path)
     await navigateTo(post.value.url, { redirectCode: 301 })

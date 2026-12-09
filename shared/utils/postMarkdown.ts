@@ -46,13 +46,6 @@ export const proseTags = [
 
 export const proseTagSet = new Set<string>(proseTags)
 
-// Posts allow prose HTML and the game mention component.
-const proseSecurity = security({
-    allowedTags: ['game-mention', ...proseTags],
-    allowedProtocols: ['http', 'https', 'mailto'],
-    allowDataImages: false,
-})
-
 const proseAttributes = new Set([
     'id',
     'class',
@@ -91,16 +84,17 @@ export function sanitizeProseNodeAttrs(
     tag: string,
     attrs: ElementNodeAttributes,
 ): ElementNodeAttributes {
+    const lowerTag = tag.toLowerCase()
     return Object.fromEntries(
         Object.entries(attrs).filter(
             ([name, value]) =>
                 proseAttributes.has(name) ||
                 /^(aria|data)-[\w-]+$/.test(name) ||
-                (name === 'tabindex' && tag === 'img' && value === '0') ||
-                (name === 'lines' && tag === 'pre' && typeof value === 'boolean') ||
-                (name === 'anchor' && /^h[1-6]$/.test(tag) && typeof value === 'object') ||
+                (name === 'tabindex' && lowerTag === 'img' && value === '0') ||
+                (name === 'lines' && lowerTag === 'pre' && typeof value === 'boolean') ||
+                (name === 'anchor' && /^h[1-6]$/.test(lowerTag) && typeof value === 'object') ||
                 (name === 'style' &&
-                    ['th', 'td'].includes(tag) &&
+                    ['th', 'td'].includes(lowerTag) &&
                     /^text-align:(left|center|right)$/.test(String(value))) ||
                 ([':checked', ':disabled', ':open', ':reversed'].includes(name) &&
                     (value === 'true' || value === 'false')),
@@ -109,36 +103,69 @@ export function sanitizeProseNodeAttrs(
 }
 
 export function normalizeGameMentionNode(node: Node) {
-    if (typeof node === 'string' || node[0] !== 'game-mention') return
+    if (typeof node === 'string' || node[0] === null || node[0].toLowerCase() !== 'game-mention')
+        return
 
     const slug = node[1].slug
-    node[1] = typeof slug === 'string' && gameSlugPattern.test(slug) ? { slug } : {}
+    if (typeof slug === 'string' && gameSlugPattern.test(slug)) {
+        node[0] = 'game-mention'
+        node[1] = { slug }
+        node.splice(2, node.length - 2, slug)
+        return
+    }
+
+    node[0] = 'span'
+    node[1] = {}
     node.splice(2, node.length - 2, typeof slug === 'string' ? slug : '')
 }
 
-export const postMarkdownSecurity: ComarkPlugin = {
-    ...proseSecurity,
-    markdownItPlugins: [gameMentionRule],
-    async post(state) {
-        await proseSecurity.post?.(state)
-        // Prose components consume props such as to/as/copy after URL/tag validation.
-        // Accept prose attributes only; arbitrary bindings can also resolve after validation.
-        const filter = (nodes: Array<Node>) => {
-            for (const node of nodes) {
-                if (typeof node === 'string' || node[0] === null) continue
+export function sanitizePostNodes(
+    nodes: Array<Node>,
+    sanitizeAttrs: (lowerTag: string, attrs: ElementNodeAttributes) => ElementNodeAttributes,
+) {
+    for (const node of nodes) {
+        if (typeof node === 'string' || node[0] === null) continue
 
-                if (node[0] === 'game-mention') {
-                    normalizeGameMentionNode(node)
-                    continue
-                }
-                const [tag, attrs, ...children] = node
-                node[1] = sanitizeProseNodeAttrs(tag, attrs)
-                filter(children)
-            }
+        const [tag, attrs, ...children] = node
+        const lowerTag = tag.toLowerCase()
+        if (lowerTag === 'game-mention') {
+            normalizeGameMentionNode(node)
+            continue
         }
-        filter(state.tree.nodes)
-    },
+        node[1] = sanitizeAttrs(lowerTag, attrs)
+        sanitizePostNodes(children, sanitizeAttrs)
+    }
 }
+
+export function createPostSanitizePlugin(options: {
+    name?: string
+    allowedTags: ReadonlyArray<string>
+    markdownItPlugins?: ComarkPlugin['markdownItPlugins']
+    sanitizeAttrs?: (lowerTag: string, attrs: ElementNodeAttributes) => ElementNodeAttributes
+}): ComarkPlugin {
+    const baseSecurity = security({
+        allowedTags: [...options.allowedTags],
+        allowedProtocols: ['http', 'https', 'mailto'],
+        allowDataImages: false,
+    })
+    const sanitizeAttrs = options.sanitizeAttrs ?? sanitizeProseNodeAttrs
+    const plugin: ComarkPlugin = {
+        ...baseSecurity,
+        async post(state) {
+            await baseSecurity.post?.(state)
+            sanitizePostNodes(state.tree.nodes, sanitizeAttrs)
+        },
+    }
+    if (options.name) plugin.name = options.name
+    if (options.markdownItPlugins) plugin.markdownItPlugins = options.markdownItPlugins
+    return plugin
+}
+
+// Posts allow prose HTML and the game mention component.
+export const postMarkdownSecurity: ComarkPlugin = createPostSanitizePlugin({
+    allowedTags: ['game-mention', ...proseTags],
+    markdownItPlugins: [gameMentionRule],
+})
 
 function isStringRecord(value: unknown): value is Record<string, string> {
     return (

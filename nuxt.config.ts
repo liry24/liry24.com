@@ -364,7 +364,7 @@ export default defineNuxtConfig({
                 weights: [400, 700],
                 provider: 'google',
                 preload: false,
-                global: false,
+                global: true,
             },
             {
                 name: 'Instrument Serif',
@@ -381,6 +381,13 @@ export default defineNuxtConfig({
     site: {
         url: baseURL,
         name: title,
+    },
+
+    ogImage: {
+        defaults: {
+            width: 1200,
+            height: 630,
+        },
     },
 
     ui: {

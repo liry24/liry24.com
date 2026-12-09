@@ -56,17 +56,23 @@ const clippedDescription = computed(() => {
             <span class="ml-5 font-mono text-3xl font-light text-zinc-400">// posts</span>
         </div>
 
-        <div class="relative flex flex-col gap-5">
-            <h1 :class="titleSize" class="leading-[1.2] font-bold tracking-tight text-white">
+        <div class="relative flex min-w-0 flex-col gap-5">
+            <h1
+                :class="titleSize"
+                class="line-clamp-3 leading-[1.2] font-bold tracking-tight text-white"
+            >
                 {{ title }}
             </h1>
-            <p v-if="description" class="text-[26px] leading-normal text-zinc-300">
+            <p
+                v-if="clippedDescription"
+                class="line-clamp-2 text-[26px] leading-normal text-zinc-300"
+            >
                 {{ clippedDescription }}
             </p>
         </div>
 
-        <div class="relative flex items-center justify-between border-t border-zinc-800 pt-6">
-            <div class="flex gap-3">
+        <div class="relative flex items-center justify-between gap-4 border-t border-zinc-800 pt-6">
+            <div class="flex min-w-0 flex-wrap gap-3">
                 <span
                     v-for="(tag, index) in tags?.slice(0, 3)"
                     :key="index"
@@ -75,7 +81,7 @@ const clippedDescription = computed(() => {
                     #{{ tag }}
                 </span>
             </div>
-            <span v-if="date" class="font-mono text-2xl text-zinc-400">{{ date }}</span>
+            <span v-if="date" class="shrink-0 font-mono text-2xl text-zinc-400">{{ date }}</span>
         </div>
     </div>
 </template>
