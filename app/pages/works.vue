@@ -4,17 +4,19 @@ import { MasonryWall } from '@yeger/vue-masonry-wall'
 
 import { LazyWorkViewer } from '#components'
 
-const route = useRoute()
 const overlay = useOverlay()
 const appConfig = useAppConfig()
 
-const { data } = await usePortfolioData('works')
+const { data, error } = await usePortfolioData('works')
+if (error.value) throw error.value
 const modalWorkViewer = overlay.create(LazyWorkViewer)
 
-onMounted(() => {
-    const slug = typeof route.query.open === 'string' ? route.query.open : undefined
-    const matched = slug ? data.value?.find((entry) => entry.data.slug === slug) : undefined
-    if (matched) modalWorkViewer.open({ item: matched })
+useQueryOpenModal({
+    param: 'open',
+    resolve: (slug) => data.value.find((entry) => entry.data.slug === slug),
+    open: async (matched) => {
+        await modalWorkViewer.open({ item: matched })
+    },
 })
 
 useSeoMeta({ title: 'Works', description: 'A collection of works by Liry24.' })

@@ -3,6 +3,8 @@ export interface MediaUrlRuntimeConfig {
     siteUrl: string
 }
 
+const stripTrailingSlashes = (value: string) => value.replace(/\/+$/, '')
+
 export function mediaUrl(reference: MediaReference, config?: MediaUrlRuntimeConfig): string
 export function mediaUrl(
     reference: MediaReference | null | undefined,
@@ -15,9 +17,11 @@ export function mediaUrl(
     if (!reference) return undefined
 
     const { imagesDomain, siteUrl } = config ?? useRuntimeConfig().public
+    const normalizedImagesDomain = stripTrailingSlashes(String(imagesDomain ?? ''))
+    const normalizedSiteUrl = stripTrailingSlashes(String(siteUrl ?? ''))
     const path = sameOriginMediaUrl(reference)
-    return imagesDomain && imagesDomain !== siteUrl
-        ? `${String(imagesDomain).replace(/\/$/, '')}/${path.slice('/media/'.length)}`
+    return normalizedImagesDomain && normalizedImagesDomain !== normalizedSiteUrl
+        ? `${normalizedImagesDomain}/${path.slice('/media/'.length)}`
         : path
 }
 
@@ -26,6 +30,6 @@ export function sameOriginMediaUrl(reference: MediaReference | null | undefined)
 export function sameOriginMediaUrl(reference: MediaReference | null | undefined) {
     if (!reference) return undefined
 
-    const path = reference.pathname.split('/').map(encodeURIComponent).join('/')
+    const path = reference.pathname.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')
     return `/media/${path}`
 }

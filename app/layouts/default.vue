@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const route = useRoute()
+const currentYear = useState('current-year', () => new Date().getFullYear())
 
 const tabs = [
     {
@@ -21,11 +22,13 @@ const tabs = [
     },
 ]
 
-const activeTab = computed(() =>
-    tabs.find((tab) => (tab.to === '/' ? route.path === '/' : route.path.startsWith(tab.to))),
-)
+const matchesTab = (path: string, to: string) =>
+    to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
+
+const activeTab = computed(() => tabs.find((tab) => matchesTab(route.path, tab.to)))
 const title = computed(() => activeTab.value?.title ?? activeTab.value?.label ?? 'Liry24')
-const showIgdbAttribution = computed(() => route.path === '/' || route.path.startsWith('/posts'))
+const isPostDetail = computed(() => route.path.startsWith('/posts/') && route.path !== '/posts/')
+const showIgdbAttribution = computed(() => route.path === '/' || matchesTab(route.path, '/posts'))
 const previewActive = useState<boolean>('content-preview-active', () => false)
 const exitingPreview = ref(false)
 const exitPreview = async () => {
@@ -35,6 +38,8 @@ const exitPreview = async () => {
         await $fetch('/api/admin/preview', { method: 'DELETE' })
         previewActive.value = false
         window.location.reload()
+    } catch (error) {
+        toastAdminError(error, 'Failed to exit preview.')
     } finally {
         exitingPreview.value = false
     }
@@ -71,7 +76,7 @@ const exitPreview = async () => {
                     <HyperText
                         :text="title"
                         :duration="450"
-                        as="h1"
+                        :as="isPostDetail ? 'p' : 'h1'"
                         class="text-highlighted font-[Instrument_Serif] text-5xl leading-none tracking-[-0.02em] sm:text-6xl lg:text-7xl"
                     />
                 </NuxtLink>
@@ -127,7 +132,7 @@ const exitPreview = async () => {
                         Game data by IGDB
                     </NuxtLink>
                     <p class="ms-auto leading-none text-nowrap tabular-nums">
-                        {{ new Date().getFullYear() }} © Liry24
+                        {{ currentYear }} © Liry24
                     </p>
                 </div>
             </div>

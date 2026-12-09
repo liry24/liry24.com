@@ -20,7 +20,7 @@ const hasMeta = computed(() => Boolean(item.data.authoredAt || item.data.images.
             <slot />
         </template>
 
-        <template #media>
+        <template v-if="item.data.images.length" #media>
             <ArtCarousel :data="item.data.images" :title="item.data.title" />
         </template>
 

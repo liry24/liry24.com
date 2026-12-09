@@ -7,15 +7,22 @@ const providedGame = computed(() => {
     const games = injectedGames?.value
     return games && Object.hasOwn(games, slug) ? games[slug] : undefined
 })
-const published =
-    previewGames || providedGame.value
-        ? null
-        : await useFetch<GameMentionData | null>(
-              () => `/api/posts/game-mentions/${encodeURIComponent(slug)}`,
-          )
+const needsFetch = computed(() => !previewGames && !providedGame.value)
+const published = await useFetch<GameMentionData | null>(
+    () => `/api/posts/game-mentions/${encodeURIComponent(slug)}`,
+    {
+        immediate: needsFetch.value,
+        watch: false,
+    },
+)
+
+watch([() => slug, needsFetch], ([, shouldFetch]) => {
+    if (shouldFetch) void published.execute()
+})
+
 const game = computed(() => {
     if (previewGames) return null
-    return providedGame.value ?? published?.data.value
+    return providedGame.value ?? published.data.value
 })
 const gameImageSrc = computed(() => mediaUrl(game.value?.icon) || game.value?.cover || undefined)
 const previewGame = computed(() => previewGames?.get(slug))
