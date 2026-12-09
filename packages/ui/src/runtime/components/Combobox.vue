@@ -40,6 +40,9 @@ defineSlots<{
 }>()
 
 const controlId = useId()
+const anchorSelector = computed(
+    () => `#${typeof globalThis.CSS?.escape === 'function' ? CSS.escape(controlId) : controlId}`,
+)
 const icons = useUiIcons()
 const { id: fieldId, ariaAttrs } = useFormField(props)
 const open = ref(false)
@@ -76,6 +79,7 @@ function handleQueryChange(next: string, details?: { composing?: boolean }) {
 function handleValueChange(next: unknown) {
     if (typeof next !== 'string' || !next) return
     emit('select', next)
+    query.value = props.items.find((item) => item.value === next)?.label ?? props.displayLabel ?? ''
     open.value = false
     emit('open-change', false)
 }
@@ -118,7 +122,7 @@ function handleValueChange(next: unknown) {
             </ComboboxTrigger>
         </div>
         <ComboboxContent
-            :anchor="`#${controlId}`"
+            :anchor="anchorSelector"
             :side-offset="4"
             class="ui-search-picker-results ui-combobox-results"
         >

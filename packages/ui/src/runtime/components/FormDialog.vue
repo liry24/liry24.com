@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useId, useTemplateRef } from 'vue'
+import type { VNode } from 'vue'
 
 import { UButton, UModal } from '#components'
 
@@ -32,6 +33,10 @@ const {
 }>()
 
 const emit = defineEmits<{ submit: [] }>()
+defineSlots<{
+    default?: () => Array<VNode>
+    overlays?: () => Array<VNode>
+}>()
 
 const formId = useId()
 const form = useTemplateRef<HTMLFormElement>('form')

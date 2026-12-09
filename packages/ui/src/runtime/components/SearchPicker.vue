@@ -8,6 +8,7 @@ import {
     ComboboxList,
 } from '@ui-sdk/vue/combobox'
 import { computed, ref, shallowRef, useId, watch } from 'vue'
+import type { VNode } from 'vue'
 
 import { UButton, UIcon, UModal } from '#components'
 
@@ -29,6 +30,9 @@ const { title, label, load, finalFocus, placeholder, minQueryText, emptyText } =
     emptyText?: string
 }>()
 const emit = defineEmits<{ select: [value: string] }>()
+defineSlots<{
+    item?: (props: { value: string }) => Array<VNode>
+}>()
 
 const inputId = useId()
 const icons = useUiIcons()
@@ -52,6 +56,7 @@ const { state, setQuery, reload } = useAsyncOptions(
     { debounce: 280, minLength: 2 },
 )
 const visibleItems = computed(() => {
+    if (inputQuery.value.trim() !== state.value.query.trim()) return []
     if (state.value.status === 'loading') return partialItems.value
     return state.value.status === 'idle' ? state.value.items : []
 })
