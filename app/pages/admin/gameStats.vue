@@ -257,7 +257,6 @@ async function savePeriodOrder() {
 
 // Editor & modal triggers
 const canAdd = computed(() => !reorderingAny.value)
-const { ariaKeyshortcuts: addKeys, text: addHint } = useShortcutHint('n')
 
 async function openCreate(presetGameId?: string, trigger?: HTMLElement | null) {
     if (!canAdd.value || editorOpen.value) return
@@ -269,14 +268,13 @@ async function openCreate(presetGameId?: string, trigger?: HTMLElement | null) {
     editorOpen.value = true
 }
 
-useShortcut(
-    () => (canAdd.value && !editorOpen.value ? 'n' : null),
-    () => openCreate(),
-    {
-        description: 'Open new stat period',
-        when: () => !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'),
+defineShortcuts({
+    n: () => {
+        if (!canAdd.value || editorOpen.value) return
+        if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return
+        void openCreate()
     },
-)
+})
 
 async function openEdit(event: MouseEvent, item: StatItem) {
     const trigger = event.currentTarget as HTMLElement | null
@@ -361,24 +359,24 @@ useHead({ title: 'Game Stats' })
                         :disabled="reorderingAny"
                         @click="refreshAll()"
                     />
-                    <UiButton
+                    <UButton
                         ref="addButton"
                         type="button"
-                        variant="solid"
+                        icon="mingcute:add-line"
                         color="primary"
-                        :aria-keyshortcuts="canAdd ? addKeys : undefined"
+                        :aria-keyshortcuts="canAdd ? 'N' : undefined"
                         :disabled="!canAdd"
                         @click="openCreate()"
                     >
-                        <Icon name="mingcute:add-line" aria-hidden="true" />
                         Add
-                        <kbd
+                        <UKbd
                             v-if="canAdd"
-                            class="rounded border border-current px-1 font-mono text-xs"
+                            value="n"
+                            size="sm"
+                            variant="subtle"
                             aria-hidden="true"
-                            >{{ addHint }}</kbd
-                        >
-                    </UiButton>
+                        />
+                    </UButton>
                 </template>
             </UDashboardNavbar>
         </template>

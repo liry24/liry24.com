@@ -134,7 +134,6 @@ const {
 })
 
 const canAdd = computed(() => !reordering.value && route.params.model === model)
-const { ariaKeyshortcuts: addKeys, text: addHint } = useShortcutHint('n')
 
 const openCreate = () => {
     if (!canAdd.value || editorOpen.value) return
@@ -143,9 +142,12 @@ const openCreate = () => {
     editorOpen.value = true
 }
 
-useShortcut(() => (canAdd.value && !editorOpen.value ? 'n' : null), openCreate, {
-    description: 'Open new entry',
-    when: () => !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'),
+defineShortcuts({
+    n: () => {
+        if (!canAdd.value || editorOpen.value) return
+        if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return
+        openCreate()
+    },
 })
 
 const openEdit = (event: MouseEvent, item: AdminItem) => {
@@ -190,23 +192,24 @@ useHead({ title: meta.title })
                         :disabled="reordering"
                         @click="refresh()"
                     />
-                    <UiButton
+                    <UButton
                         ref="addButton"
-                        variant="solid"
+                        type="button"
+                        icon="mingcute:add-line"
                         color="primary"
-                        :aria-keyshortcuts="canAdd ? addKeys : undefined"
+                        :aria-keyshortcuts="canAdd ? 'N' : undefined"
                         :disabled="!canAdd"
                         @click="openCreate"
                     >
-                        <Icon name="mingcute:add-line" aria-hidden="true" />
                         Add
-                        <kbd
+                        <UKbd
                             v-if="canAdd"
-                            class="rounded border border-current px-1 font-mono text-xs"
+                            value="n"
+                            size="sm"
+                            variant="subtle"
                             aria-hidden="true"
-                            >{{ addHint }}</kbd
-                        >
-                    </UiButton>
+                        />
+                    </UButton>
                 </template>
             </UDashboardNavbar>
         </template>

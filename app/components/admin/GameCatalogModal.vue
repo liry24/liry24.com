@@ -61,12 +61,12 @@ async function deleteGame(item: GameCatalogItem) {
         :final-focus="finalFocus"
     >
         <div class="grid gap-4">
-            <p class="ui-description">
+            <p class="text-muted text-xs">
                 Games are registered automatically when referenced in Game Stats or mentioned in
                 posts. Customize icons, adjust metrics, or remove unused games here.
             </p>
 
-            <p v-if="!items.length" class="ui-description py-4 text-center">
+            <p v-if="!items.length" class="text-muted py-4 text-center text-xs">
                 No registered games yet.
             </p>
 
@@ -75,7 +75,7 @@ async function deleteGame(item: GameCatalogItem) {
                     v-for="item in items"
                     :key="item.id"
                     :data-catalog-game-id="item.id"
-                    class="ui-card flex flex-wrap items-center justify-between gap-3 p-3"
+                    class="border-default bg-default flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
                 >
                     <div class="flex min-w-0 flex-1 items-center gap-3">
                         <img
@@ -122,14 +122,16 @@ async function deleteGame(item: GameCatalogItem) {
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <UiButton
+                        <UButton
                             type="button"
+                            variant="outline"
+                            color="neutral"
                             :disabled="Boolean(busyId)"
                             @click="openSettings($event, item)"
                         >
                             Settings
-                        </UiButton>
-                        <UiButton
+                        </UButton>
+                        <UButton
                             type="button"
                             variant="ghost"
                             color="error"
@@ -142,7 +144,7 @@ async function deleteGame(item: GameCatalogItem) {
                             @click="deleteGame(item)"
                         >
                             {{ busyId === item.id ? 'Removing…' : 'Remove' }}
-                        </UiButton>
+                        </UButton>
                     </div>
                 </li>
             </ul>

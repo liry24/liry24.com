@@ -88,7 +88,10 @@ defineExpose({ waitForDepth })
 
 <template>
     <div class="grid items-start gap-5 sm:grid-cols-[1.2fr_0.8fr]">
-        <section class="ui-card grid gap-3 p-4" aria-label="Gallery">
+        <section
+            class="border-default bg-default grid min-w-0 gap-3 rounded-lg border p-4"
+            aria-label="Gallery"
+        >
             <AdminEntryImages
                 :model-value="data.images ?? []"
                 label="Gallery images"
@@ -101,7 +104,7 @@ defineExpose({ waitForDepth })
                 @uploaded="handleUploaded"
                 @busy="$emit('busy', $event)"
             />
-            <p class="ui-description">
+            <p class="text-muted text-xs">
                 The first image is used on the public gallery and home page.
             </p>
             <div

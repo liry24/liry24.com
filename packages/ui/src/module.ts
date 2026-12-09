@@ -1,10 +1,4 @@
-import {
-    addComponent,
-    addComponentsDir,
-    addImports,
-    createResolver,
-    defineNuxtModule,
-} from '@nuxt/kit'
+import { addComponentsDir, createResolver, defineNuxtModule } from '@nuxt/kit'
 
 export interface LiryUiModuleOptions {
     prefix?: string
@@ -41,17 +35,5 @@ export default defineNuxtModule<LiryUiModuleOptions>({
             pathPrefix: false,
             extensions: ['vue'],
         })
-
-        addComponent({
-            name: `${prefix}FileInput`,
-            export: 'FileInput',
-            filePath: '@ui-sdk/vue/file-input',
-        })
-
-        const shortcuts = resolver.resolve('./runtime/composables/shortcuts')
-        addImports([
-            { name: 'useShortcut', from: shortcuts },
-            { name: 'useShortcutHint', from: shortcuts },
-        ])
     },
 })

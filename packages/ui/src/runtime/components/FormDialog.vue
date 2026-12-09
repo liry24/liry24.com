@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { DialogClose } from '@ui-sdk/vue/dialog'
-import { useTemplateRef } from 'vue'
+import { useId, useTemplateRef } from 'vue'
+
+import { UButton, UModal } from '#components'
 
 import type { DialogFinalFocus } from '../types'
-import UiButton from './Button.vue'
-import UiDialog from './Dialog.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -34,50 +33,71 @@ const {
 
 const emit = defineEmits<{ submit: [] }>()
 
-const dialog = useTemplateRef('dialog')
-const initialFocus = () =>
-    dialog.value?.container?.querySelector<HTMLElement>(
+const formId = useId()
+const form = useTemplateRef<HTMLFormElement>('form')
+
+function handleOpenAutoFocus(event: Event) {
+    const first = form.value?.querySelector<HTMLElement>(
         'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)',
-    ) ?? null
+    )
+    if (first) {
+        event.preventDefault()
+        first.focus()
+    }
+}
+
+function handleCloseAutoFocus(event: Event) {
+    const target = typeof finalFocus === 'function' ? finalFocus() : null
+    if (target) {
+        event.preventDefault()
+        target.focus()
+    }
+}
 </script>
 
 <template>
-    <UiDialog
-        ref="dialog"
+    <UModal
         v-model:open="open"
         :title="title"
         :description="description"
-        :size="wide ? 'wide' : 'md'"
         :dismissible="!busy"
-        :close-on-outside-press="false"
-        :close-disabled="busy"
-        :initial-focus="initialFocus"
-        :final-focus="finalFocus"
-        form
-        @submit="emit('submit')"
+        :close="!busy"
+        :ui="{
+            content: wide ? 'sm:max-w-4xl' : 'sm:max-w-xl',
+            footer: 'justify-end',
+        }"
+        :content="{
+            onInteractOutside: (event) => event.preventDefault(),
+            onOpenAutoFocus: handleOpenAutoFocus,
+            onCloseAutoFocus: handleCloseAutoFocus,
+        }"
     >
-        <slot />
-        <template #footer>
-            <DialogClose
-                class="ui-button"
-                data-variant="ghost"
-                data-color="neutral"
+        <template #body>
+            <form :id="formId" ref="form" @submit.prevent="emit('submit')">
+                <slot />
+            </form>
+        </template>
+        <template #footer="{ close }">
+            <UButton
+                type="button"
+                variant="ghost"
+                color="neutral"
                 :disabled="busy"
+                @click="close()"
             >
                 {{ cancelLabel }}
-            </DialogClose>
-            <UiButton
+            </UButton>
+            <UButton
                 v-if="!hideSubmit"
                 type="submit"
-                variant="solid"
+                :form="formId"
                 color="primary"
                 :disabled="busy"
+                :loading="saving"
             >
                 {{ saving ? submittingLabel : submitLabel }}
-            </UiButton>
+            </UButton>
         </template>
-        <template v-if="$slots.overlays" #overlays>
-            <slot name="overlays" />
-        </template>
-    </UiDialog>
+    </UModal>
+    <slot name="overlays" />
 </template>

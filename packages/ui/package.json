@@ -24,9 +24,6 @@
         "@nuxt/kit": {
             "optional": true
         },
-        "@nuxt/ui": {
-            "optional": true
-        },
         "nuxt": {
             "optional": true
         }

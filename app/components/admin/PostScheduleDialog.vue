@@ -56,15 +56,21 @@ const handleSubmit = () => {
         @submit="handleSubmit"
     >
         <div class="grid gap-4">
-            <UiField
+            <UFormField
                 v-if="!schedules.length"
                 label="Schedule at"
                 description="Use your local time."
                 :error="validationError || undefined"
                 required
             >
-                <UiInput v-model="localInput" type="datetime-local" :disabled="busy" required />
-            </UiField>
+                <UInput
+                    v-model="localInput"
+                    type="datetime-local"
+                    :disabled="busy"
+                    required
+                    class="w-full"
+                />
+            </UFormField>
             <ul v-if="schedules.length" class="border-default divide-default divide-y border-t">
                 <li
                     v-for="entry in schedules"
@@ -75,14 +81,15 @@ const handleSubmit = () => {
                         <NuxtTime :datetime="entry.at" date-style="medium" time-style="short" />
                         · {{ entry.status }}
                     </span>
-                    <UiButton
+                    <UButton
+                        type="button"
                         variant="ghost"
                         color="error"
                         :disabled="busy"
                         @click="emit('unschedule', entry.id)"
                     >
                         Cancel schedule
-                    </UiButton>
+                    </UButton>
                 </li>
             </ul>
         </div>

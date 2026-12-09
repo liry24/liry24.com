@@ -29,6 +29,16 @@ const scheduleOpen = ref(false)
 const publishMenu = useTemplateRef<{ $el?: HTMLElement }>('publishMenu')
 const focusPublishMenu = () => publishMenu.value?.$el ?? null
 const { data: tagSuggestions } = useLazyFetch('/api/admin/posts/tags', { server: false })
+const customTags = ref<Array<string>>([])
+const tagChoices = computed(() => [
+    ...new Set([...(tagSuggestions.value?.tags ?? []), ...customTags.value, ...tags.value]),
+])
+const createTag = (raw: string) => {
+    const value = raw.trim()
+    if (!value) return
+    if (!customTags.value.includes(value)) customTags.value.push(value)
+    if (!tags.value.includes(value)) tags.value = [...tags.value, value]
+}
 
 type PostAction = 'draft' | 'publish' | 'schedule'
 const pendingAction = ref<PostAction | 'unschedule' | null>(null)
@@ -182,11 +192,21 @@ watch(
     { deep: true },
 )
 
-const coverFiles = shallowRef<Array<File>>([])
-const uploadCover = async (files: Array<File>) => {
-    coverFiles.value = files
-    const file = files[0]
+const coverFile = shallowRef<File | null>(null)
+const acceptedCoverTypes = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/avif',
+    'image/gif',
+])
+const uploadCover = async (file: File | null | undefined) => {
     if (!file) return
+    if (file.type && !acceptedCoverTypes.has(file.type)) {
+        toastAdminError('Choose a supported image file', 'Choose a supported image file')
+        coverFile.value = null
+        return
+    }
 
     try {
         const uploaded = await uploadSingle(file, {
@@ -195,7 +215,7 @@ const uploadCover = async (files: Array<File>) => {
         })
         if (uploaded) cover.value = uploaded
     } finally {
-        coverFiles.value = []
+        coverFile.value = null
     }
 }
 
@@ -453,33 +473,32 @@ const openLivePreview = async () => {
         </template>
 
         <template #body>
-            <UiAlert
+            <UAlert
                 v-if="lease.lockedByOther.value"
-                class="flex flex-wrap items-center justify-between gap-2"
+                role="alert"
+                color="error"
+                variant="subtle"
+                :title="`${lease.holder.value?.user.name || 'Another editor session'} currently holds the edit lock for this post.`"
             >
-                <span>
-                    {{ lease.holder.value?.user.name || 'Another editor session' }} currently holds
-                    the edit lock for this post.
-                </span>
-                <UButton
-                    label="Take over editing"
-                    size="xs"
-                    variant="outline"
-                    color="neutral"
-                    :loading="lease.takingOver.value"
-                    @click="lease.takeover()"
-                />
-            </UiAlert>
-            <UiAlert
+                <template #actions>
+                    <UButton
+                        label="Take over editing"
+                        size="xs"
+                        variant="outline"
+                        color="neutral"
+                        :loading="lease.takingOver.value"
+                        @click="lease.takeover()"
+                    />
+                </template>
+            </UAlert>
+            <UAlert
                 v-if="unconfirmedNewPost"
-                tone="warning"
-                class="flex flex-wrap items-center justify-between gap-2"
+                role="alert"
+                color="warning"
+                variant="subtle"
+                title="Could not confirm whether the new post was saved. Your input is kept here. Check the posts list before saving again, so the post is not created twice."
             >
-                <span>
-                    Could not confirm whether the new post was saved. Your input is kept here. Check
-                    the posts list before saving again, so the post is not created twice.
-                </span>
-                <span class="flex flex-wrap gap-2">
+                <template #actions>
                     <UButton
                         label="Open posts list"
                         to="/admin/posts"
@@ -497,30 +516,30 @@ const openLivePreview = async () => {
                         :disabled="busy"
                         @click="saveAsAnotherPost"
                     />
-                </span>
-            </UiAlert>
-            <UiAlert
+                </template>
+            </UAlert>
+            <UAlert
                 v-if="draftConflict && docId"
-                tone="warning"
-                class="flex flex-wrap items-center justify-between gap-2"
+                role="alert"
+                color="warning"
+                variant="subtle"
+                title="Your input is kept here. Open the latest draft in a new tab to compare it before you save or publish again."
             >
-                <span>
-                    Your input is kept here. Open the latest draft in a new tab to compare it before
-                    you save or publish again.
-                </span>
-                <UButton
-                    label="Open latest draft"
-                    :to="`/admin/posts/${encodeURIComponent(docId)}`"
-                    target="_blank"
-                    icon="lucide:external-link"
-                    size="xs"
-                    variant="outline"
-                    color="neutral"
-                />
-            </UiAlert>
+                <template #actions>
+                    <UButton
+                        label="Open latest draft"
+                        :to="`/admin/posts/${encodeURIComponent(docId)}`"
+                        target="_blank"
+                        icon="lucide:external-link"
+                        size="xs"
+                        variant="outline"
+                        color="neutral"
+                    />
+                </template>
+            </UAlert>
 
             <div class="grid gap-4">
-                <UiField label="Title" :error="errors['data.title']" required>
+                <UFormField label="Title" :error="errors['data.title']" required>
                     <AdminPostSlashEditor
                         v-model="title"
                         :games="games"
@@ -529,74 +548,94 @@ const openLivePreview = async () => {
                         required
                         @game="rememberGame"
                     />
-                </UiField>
+                </UFormField>
 
-                <UiField
+                <UFormField
                     label="Tags"
                     :error="errors['data.tags']"
                     description="Press Enter to add a tag."
                 >
-                    <UiTagInput
+                    <UInputMenu
                         v-model="tags"
-                        :suggestions="tagSuggestions?.tags ?? []"
+                        :items="tagChoices"
+                        multiple
+                        create-item
+                        placeholder="Add a tag…"
                         :disabled="!!pendingAction"
+                        class="w-full"
+                        @create="createTag"
                     />
-                </UiField>
+                </UFormField>
             </div>
 
-            <UiCard class="flex flex-wrap items-center gap-4 p-4">
-                <UiField label="Cover image" :description="cover?.pathname">
-                    <UiFileInput
-                        :value="coverFiles"
+            <UCard :ui="{ body: 'flex flex-wrap items-center gap-4 p-4 sm:p-4' }">
+                <UFormField label="Cover image" :description="cover?.pathname">
+                    <UFileUpload
+                        v-slot="{ open }"
+                        v-model="coverFile"
                         accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
                         :disabled="busy"
-                        @value-change="uploadCover"
-                        @reject="
-                            toast.add({ title: 'Choose a supported image file', color: 'error' })
-                        "
+                        :preview="false"
+                        @update:model-value="uploadCover"
                     >
-                        <UiFileInputTrigger>
-                            {{ uploading ? 'Uploading…' : 'Choose image' }}
-                        </UiFileInputTrigger>
-                    </UiFileInput>
-                </UiField>
+                        <UButton
+                            type="button"
+                            variant="outline"
+                            color="neutral"
+                            icon="lucide:upload"
+                            :loading="uploading"
+                            :disabled="busy"
+                            :label="uploading ? 'Uploading…' : 'Choose image'"
+                            @click="open()"
+                        />
+                    </UFileUpload>
+                </UFormField>
                 <img
                     v-if="cover"
                     :src="mediaUrl(cover)"
                     alt="Cover preview"
                     class="h-14 w-24 rounded object-cover"
                 />
-                <UiButton
+                <UButton
                     v-if="cover"
+                    type="button"
                     variant="ghost"
                     color="error"
                     :disabled="busy"
                     @click="cover = undefined"
-                    >Clear</UiButton
                 >
-            </UiCard>
+                    Clear
+                </UButton>
+            </UCard>
 
-            <UiField
+            <UFormField
                 label="Body (Markdown)"
                 :error="errors.body"
                 description="Start with an introductory paragraph for the post excerpt. Type / to insert Markdown or mention a game."
             >
-                <UiCard
+                <UCard
                     v-if="previewMounted"
                     v-show="showPreview"
-                    class="prose dark:prose-invert min-h-80 max-w-none p-4"
+                    :ui="{ body: 'prose dark:prose-invert min-h-80 max-w-none p-4 sm:p-4' }"
                 >
                     <div class="grid gap-4">
-                        <UiAlert v-if="previewDocument?.meta.issues?.length">
-                            <ul class="list-disc pl-4">
-                                <li v-for="issue in previewDocument.meta.issues" :key="issue">
-                                    {{ issue }}
-                                </li>
-                            </ul>
-                        </UiAlert>
+                        <UAlert
+                            v-if="previewDocument?.meta.issues?.length"
+                            role="alert"
+                            color="error"
+                            variant="subtle"
+                        >
+                            <template #description>
+                                <ul class="list-disc pl-4">
+                                    <li v-for="issue in previewDocument.meta.issues" :key="issue">
+                                        {{ issue }}
+                                    </li>
+                                </ul>
+                            </template>
+                        </UAlert>
                         <PostMarkdownDocument v-if="previewDocument" :value="previewDocument" />
                     </div>
-                </UiCard>
+                </UCard>
                 <AdminPostSlashEditor
                     v-show="!showPreview"
                     v-model="body"
@@ -606,17 +645,17 @@ const openLivePreview = async () => {
                     multiline
                     @game="rememberGame"
                 />
-            </UiField>
+            </UFormField>
 
             <fieldset :disabled="!!pendingAction" class="grid min-w-0 gap-4">
-                <UiField
+                <UFormField
                     label="Authored at"
                     :error="errors['data.authoredAt']"
                     description="Defaults to the time this post is published."
                     class="sm:max-w-sm"
                 >
-                    <UiInput v-model="authoredAtLocal" type="datetime-local" />
-                </UiField>
+                    <UInput v-model="authoredAtLocal" type="datetime-local" class="w-full" />
+                </UFormField>
                 <AdminEntrySlug
                     v-model="slug"
                     v-model:manual="manualSlug"
@@ -627,30 +666,39 @@ const openLivePreview = async () => {
                         SEO overrides
                     </summary>
                     <div class="mt-4 grid gap-4">
-                        <UiField
+                        <UFormField
                             label="SEO title"
                             :error="errors['data.seo.title']"
                             description="Overrides the post title in search results and link cards."
                         >
-                            <UiInput v-model="seoTitle" placeholder="Optional SEO title" />
-                        </UiField>
-                        <UiField
+                            <UInput
+                                v-model="seoTitle"
+                                placeholder="Optional SEO title"
+                                class="w-full"
+                            />
+                        </UFormField>
+                        <UFormField
                             label="SEO description"
                             :error="errors['data.seo.description']"
                             description="Overrides the auto-extracted excerpt for meta descriptions."
                         >
-                            <UiInput
+                            <UInput
                                 v-model="seoDescription"
                                 placeholder="Optional meta description"
+                                class="w-full"
                             />
-                        </UiField>
-                        <UiField
+                        </UFormField>
+                        <UFormField
                             label="Canonical URL"
                             :error="errors['data.seo.canonical']"
                             description="Optional full https:// URL or root-relative /path."
                         >
-                            <UiInput v-model="seoCanonical" placeholder="/posts/my-post" />
-                        </UiField>
+                            <UInput
+                                v-model="seoCanonical"
+                                placeholder="/posts/my-post"
+                                class="w-full"
+                            />
+                        </UFormField>
                         <label class="flex w-fit items-center gap-2 text-sm">
                             <input v-model="seoNoindex" type="checkbox" class="accent-current" />
                             Discourage search engines from indexing this post (noindex)

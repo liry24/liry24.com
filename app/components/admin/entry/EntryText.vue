@@ -13,23 +13,25 @@ defineProps<{
 </script>
 
 <template>
-    <UiField :label="label" :error="error" :required="required" :description="description">
-        <UiTextarea
+    <UFormField :label="label" :error="error" :required="required" :description="description">
+        <UTextarea
             v-if="rows !== undefined"
             v-model="model"
             :name="name"
             :required="required"
             :placeholder="placeholder"
             :rows="rows"
+            class="w-full"
         />
-        <UiInput
+        <UInput
             v-else
             :name="name"
             :model-value="model ?? ''"
             :required="required"
             :placeholder="placeholder"
             :type="type ?? 'text'"
+            class="w-full"
             @update:model-value="model = $event"
         />
-    </UiField>
+    </UFormField>
 </template>

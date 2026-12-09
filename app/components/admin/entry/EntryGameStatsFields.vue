@@ -286,8 +286,10 @@ defineExpose({ getSubmission })
             />
 
             <div v-if="fetchError && shouldFetchCatalog" class="flex flex-wrap items-center gap-2">
-                <p class="ui-error" role="alert">Could not load saved games.</p>
-                <UiButton type="button" @click="refreshCatalog()">Retry</UiButton>
+                <p class="text-error text-xs" role="alert">Could not load saved games.</p>
+                <UButton type="button" variant="outline" color="neutral" @click="refreshCatalog()">
+                    Retry
+                </UButton>
             </div>
 
             <AdminEntryText
@@ -311,42 +313,57 @@ defineExpose({ getSubmission })
         <section class="grid gap-3" aria-label="Metrics">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-sm font-semibold">Metrics</h3>
-                <UiButton v-if="activeState" type="button" :disabled="busy" @click="addMetric">
-                    <Icon name="mingcute:add-line" aria-hidden="true" />
+                <UButton
+                    v-if="activeState"
+                    type="button"
+                    variant="outline"
+                    color="neutral"
+                    icon="mingcute:add-line"
+                    :disabled="busy"
+                    @click="addMetric"
+                >
                     Add metric
-                </UiButton>
+                </UButton>
             </div>
 
-            <p v-if="!activeState" class="ui-description">
+            <p v-if="!activeState" class="text-muted text-xs">
                 Search and select a game to configure metrics and record values.
             </p>
 
             <template v-else>
-                <p v-if="!activeState.metricsDraft.length" class="ui-description">
+                <p v-if="!activeState.metricsDraft.length" class="text-muted text-xs">
                     No metrics configured for {{ activeState.game.name }} yet. Add a metric here to
                     record values without leaving this editor.
                 </p>
-                <p v-else class="ui-description">
+                <p v-else class="text-muted text-xs">
                     Leave a value blank to omit it from this period.
                 </p>
 
-                <p v-if="errors['data.values']" class="ui-error" role="alert">
+                <p v-if="errors['data.values']" class="text-error text-xs" role="alert">
                     {{ errors['data.values'] }}
                 </p>
-                <p v-if="errors['gameConfig.metrics']" class="ui-error" role="alert">
+                <p v-if="errors['gameConfig.metrics']" class="text-error text-xs" role="alert">
                     {{ errors['gameConfig.metrics'] }}
                 </p>
 
-                <UiCard
+                <UCard
                     v-for="key in activeState.unavailableKeys"
                     :key="key"
-                    class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
+                    :ui="{
+                        body: 'flex flex-wrap items-center justify-between gap-2 p-3 sm:p-3 text-sm',
+                    }"
                 >
                     <span>Unavailable metric <strong class="font-mono">{{ key }}</strong></span>
-                    <UiButton type="button" size="sm" @click="removeUnavailableKey(key)">
+                    <UButton
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        color="neutral"
+                        @click="removeUnavailableKey(key)"
+                    >
                         Remove
-                    </UiButton>
-                </UiCard>
+                    </UButton>
+                </UCard>
 
                 <template
                     v-for="(metricDraft, index) in activeState.metricsDraft"
@@ -375,14 +392,15 @@ defineExpose({ getSubmission })
                             >
                                 Primary
                             </UBadge>
-                            <UiButton
+                            <UButton
                                 type="button"
                                 variant="ghost"
+                                color="neutral"
                                 :aria-expanded="isExpanded(metricDraft.uid)"
                                 @click="toggleExpanded(metricDraft.uid)"
                             >
                                 {{ isExpanded(metricDraft.uid) ? 'Done' : 'Configure' }}
-                            </UiButton>
+                            </UButton>
                         </template>
 
                         <template v-if="isExpanded(metricDraft.uid)" #config>

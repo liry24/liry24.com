@@ -22,7 +22,10 @@ const format = computed(
 </script>
 
 <template>
-    <section class="ui-card grid gap-3 p-3" :aria-label="displayLabel">
+    <section
+        class="border-default bg-default grid min-w-0 gap-3 rounded-lg border p-3"
+        :aria-label="displayLabel"
+    >
         <div v-if="$slots.actions" class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-sm font-medium">{{ displayLabel }}</span>
             <div class="flex flex-wrap items-center gap-2">
@@ -32,19 +35,22 @@ const format = computed(
         <div v-if="$slots.config" class="border-default bg-elevated/30 rounded-lg border p-3">
             <slot name="config" />
         </div>
-        <UiField :label="displayLabel" :description="format" :error="errors[path]">
+        <UFormField :label="displayLabel" :description="format" :error="errors[path]">
             <div class="flex items-center gap-2">
-                <UiInput
+                <UInput
                     v-model="draft.number"
                     :name="path"
                     :inputmode="metric.format === 'integer' ? 'numeric' : 'decimal'"
                     placeholder="—"
+                    class="w-full"
                 />
-                <span v-if="unit" class="ui-description shrink-0">{{ unit }}</span>
+                <span v-if="unit" class="text-muted shrink-0 text-xs">{{ unit }}</span>
             </div>
-        </UiField>
+        </UFormField>
         <details class="border-default border-t pt-2">
-            <summary class="ui-label cursor-pointer">Display settings</summary>
+            <summary class="text-default cursor-pointer text-sm font-medium">
+                Display settings
+            </summary>
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
                 <AdminEntryText
                     v-model="draft.label"

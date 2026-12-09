@@ -12,6 +12,7 @@ import { computed, ref, useId, watch } from 'vue'
 import type { VNode } from 'vue'
 
 import { UIcon } from '#components'
+import { useFormField } from '#imports'
 
 import { useUiIcons } from '../composables/icons'
 
@@ -40,6 +41,7 @@ defineSlots<{
 
 const controlId = useId()
 const icons = useUiIcons()
+const { id: fieldId, ariaAttrs } = useFormField(props)
 const open = ref(false)
 const query = ref(props.displayLabel ?? '')
 const comboboxItems = computed(() =>
@@ -99,10 +101,12 @@ function handleValueChange(next: unknown) {
             :aria-disabled="disabled || undefined"
         >
             <ComboboxInput
+                :id="fieldId"
                 :name="name"
+                v-bind="ariaAttrs"
                 class="ui-combobox-input"
                 :placeholder="placeholder ?? 'Search…'"
-                :aria-invalid="invalid || undefined"
+                :aria-invalid="invalid || ariaAttrs?.['aria-invalid'] || undefined"
                 autocomplete="off"
             />
             <ComboboxTrigger

@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { FileInput, FileInputDropzone } from '@ui-sdk/vue/file-input'
+import { FileInput, FileInputDropzone, FileInputTrigger } from '@ui-sdk/vue/file-input'
 
-import { UIcon } from '#components'
+import { UButton, UIcon } from '#components'
 
 import { useUiIcons } from '../composables/icons'
-import UiButton from './Button.vue'
-import UiFileInputTrigger from './FileInputTrigger.vue'
 
 const { label, images, multiple, busy, disabled, accept, maxSize } = defineProps<{
     label: string
@@ -34,38 +32,41 @@ const icons = useUiIcons()
                 <img :src="image.src" :alt="image.label" />
                 <div class="ui-image-picker-actions">
                     <span v-if="multiple && index === 0" class="ui-image-picker-cover">Cover</span>
-                    <UiButton
+                    <UButton
                         v-if="multiple"
+                        type="button"
                         variant="ghost"
+                        color="neutral"
                         size="xs"
                         square
+                        :icon="icons.arrowUp"
                         :aria-label="`Move image ${index + 1} earlier`"
                         :disabled="disabled || busy || index === 0"
                         @click="emit('move', index, index - 1)"
-                    >
-                        <UIcon :name="icons.arrowUp" class="ui-icon" aria-hidden="true" />
-                    </UiButton>
-                    <UiButton
+                    />
+                    <UButton
                         v-if="multiple"
+                        type="button"
                         variant="ghost"
+                        color="neutral"
                         size="xs"
                         square
+                        :icon="icons.arrowDown"
                         :aria-label="`Move image ${index + 1} later`"
                         :disabled="disabled || busy || index === images.length - 1"
                         @click="emit('move', index, index + 1)"
-                    >
-                        <UIcon :name="icons.arrowDown" class="ui-icon" aria-hidden="true" />
-                    </UiButton>
-                    <UiButton
+                    />
+                    <UButton
+                        type="button"
                         variant="ghost"
+                        color="neutral"
                         size="xs"
                         square
+                        :icon="icons.close"
                         :aria-label="multiple ? `Remove image ${index + 1}` : `Remove ${label}`"
                         :disabled="disabled || busy"
                         @click="emit('remove', index)"
-                    >
-                        <UIcon :name="icons.close" class="ui-icon" aria-hidden="true" />
-                    </UiButton>
+                    />
                 </div>
             </li>
         </ul>
@@ -85,7 +86,9 @@ const icons = useUiIcons()
             "
         >
             <FileInputDropzone class="ui-image-picker-drop">
-                <UiFileInputTrigger>
+                <FileInputTrigger
+                    class="border-accented bg-default text-default hover:bg-elevated inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-75"
+                >
                     <UIcon :name="icons.upload" class="ui-icon" aria-hidden="true" />
                     {{
                         busy
@@ -96,10 +99,10 @@ const icons = useUiIcons()
                                 ? 'Replace image'
                                 : 'Choose image'
                     }}
-                </UiFileInputTrigger>
-                <span class="ui-description"
-                    >or drop {{ multiple ? 'images' : 'an image' }} here</span
-                >
+                </FileInputTrigger>
+                <span class="text-muted text-xs">
+                    or drop {{ multiple ? 'images' : 'an image' }} here
+                </span>
             </FileInputDropzone>
         </FileInput>
     </div>

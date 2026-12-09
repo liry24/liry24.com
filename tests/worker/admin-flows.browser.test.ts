@@ -101,7 +101,7 @@ async function exerciseStatsEditor(page: Page) {
     await peak.fill('1.5')
     const save = dialog.getByRole('button', { name: 'Save draft' })
     await save.click()
-    await dialog.locator('.ui-error').first().waitFor()
+    await dialog.locator('[data-slot="error"]').first().waitFor()
     await peak.fill('0')
     await chooseGameOption(dialog, page, 'Apex', 'Apex Legends')
     const rank = dialog.getByRole('textbox', { name: 'Rank', exact: true })
@@ -192,8 +192,7 @@ async function exerciseArtworkEditor(page: Page, bytes: Buffer) {
             .locator('input[type=file]')
             .setInputFiles(files.map((name) => ({ name, mimeType: 'image/png', buffer: bytes })))
         await page
-            .getByRole('region', { name: /Notifications/ })
-            .getByText(/rejected-art\.png/)
+            .locator('[data-slot="title"]', { hasText: /rejected-art\.png/ })
             .first()
             .waitFor()
         const image = dialog.getByRole('img', { name: 'Gallery images 1' })
@@ -280,16 +279,16 @@ async function exercisePostEditor(page: Page) {
         page.getByRole('menuitem', { name: 'Save draft' }).click(),
     ])
     expect(validation.status()).toBe(400)
-    await editor.locator('.ui-error').first().waitFor()
+    await editor.locator('[data-slot="error"]').first().waitFor()
 
     const manual = editor.getByRole('checkbox', { name: 'Enter slug manually' })
     await manual.check()
     await editor.getByRole('textbox', { name: 'Slug', exact: true }).fill('ignored_manual_slug')
     await manual.uncheck()
 
-    await editor.getByRole('button', { name: 'Show tag suggestions' }).click()
+    await editor.getByRole('button', { name: 'Show options' }).click()
     await page.getByRole('option', { name: 'dev', exact: true }).click()
-    await editor.getByRole('button', { name: 'Remove dev', exact: true }).waitFor()
+    await editor.getByRole('button', { name: 'dev', exact: true }).waitFor()
 
     await editor.getByRole('textbox', { name: 'Title', exact: true }).fill('Synthetic new article')
     await publishOptions.click()
