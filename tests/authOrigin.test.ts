@@ -76,6 +76,11 @@ test('resolveAuthBaseUrl enforces production, preview, and synthetic loopback al
         resolveAuthBaseUrl('http://127.0.0.1:8787', 'https://fallback.invalid', false, 'dev'),
     ).toBe('https://fallback.invalid')
 
+    // Third-party *.workers.dev origins are rejected even outside production
+    expect(
+        resolveAuthBaseUrl('https://evil.workers.dev', 'https://fallback.invalid', false, 'dev'),
+    ).toBe('https://fallback.invalid')
+
     // Arbitrary or malformed origins fall back safely
     expect(
         resolveAuthBaseUrl('https://evil.example', 'https://fallback.invalid', true, 'dev'),

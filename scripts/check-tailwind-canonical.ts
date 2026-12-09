@@ -1,4 +1,4 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -176,14 +176,27 @@ function extractTemplateLiteral(
     }
 
     for (const expr of node.expressions)
-        extractFromClassValueExpression(expr, content, offsetShift, out)
+        extractFromExpression(expr, content, offsetShift, out, 'class')
 }
 
-function extractFromClassValueExpression(
+function extractFromUiBlockBody(
+    body: FunctionBody,
+    content: string,
+    offsetShift: number,
+    out: Array<TokenSpan>,
+) {
+    for (const statement of body.body) {
+        if (statement.type === 'ReturnStatement' && statement.argument)
+            extractFromExpression(statement.argument, content, offsetShift, out, 'ui')
+    }
+}
+
+function extractFromExpression(
     rawNode: Expression,
     content: string,
     offsetShift: number,
     out: Array<TokenSpan>,
+    mode: 'class' | 'ui',
 ) {
     const node = unwrapExpressionNode(rawNode)
 
@@ -197,14 +210,19 @@ function extractFromClassValueExpression(
     if (node.type === 'ArrayExpression') {
         for (const element of node.elements) {
             if (element)
-                extractFromClassValueExpression(unwrapArgument(element), content, offsetShift, out)
+                extractFromExpression(unwrapArgument(element), content, offsetShift, out, mode)
         }
         return
     }
 
     if (node.type === 'ObjectExpression') {
         for (const prop of node.properties) {
-            if (prop.type !== 'Property' || prop.computed) continue
+            if (prop.type !== 'Property') continue
+            if (mode === 'ui') {
+                extractFromExpression(prop.value, content, offsetShift, out, 'ui')
+                continue
+            }
+            if (prop.computed) continue
             if (prop.key.type === 'Literal' && typeof prop.key.value === 'string') {
                 extractStringLiteralSpan(prop.key, content, offsetShift, out)
                 continue
@@ -221,97 +239,43 @@ function extractFromClassValueExpression(
     }
 
     if (node.type === 'ConditionalExpression') {
-        extractFromClassValueExpression(node.consequent, content, offsetShift, out)
-        extractFromClassValueExpression(node.alternate, content, offsetShift, out)
+        extractFromExpression(node.consequent, content, offsetShift, out, mode)
+        extractFromExpression(node.alternate, content, offsetShift, out, mode)
         return
     }
 
     if (node.type === 'LogicalExpression') {
         if (node.operator !== '&&' || node.left.type === 'LogicalExpression')
-            extractFromClassValueExpression(node.left, content, offsetShift, out)
-        extractFromClassValueExpression(node.right, content, offsetShift, out)
-        return
-    }
-
-    if (node.type === 'CallExpression' && isClassHelperCall(node)) {
-        for (const arg of node.arguments)
-            extractFromClassValueExpression(unwrapArgument(arg), content, offsetShift, out)
-    }
-}
-
-function extractFromUiBlockBody(
-    body: FunctionBody,
-    content: string,
-    offsetShift: number,
-    out: Array<TokenSpan>,
-) {
-    for (const statement of body.body) {
-        if (statement.type === 'ReturnStatement' && statement.argument)
-            extractFromUiValue(statement.argument, content, offsetShift, out)
-    }
-}
-
-function extractFromUiValue(
-    rawNode: Expression,
-    content: string,
-    offsetShift: number,
-    out: Array<TokenSpan>,
-) {
-    const node = unwrapExpressionNode(rawNode)
-
-    if (extractStringLiteralSpan(node, content, offsetShift, out)) return
-
-    if (node.type === 'TemplateLiteral') {
-        extractTemplateLiteral(node, content, offsetShift, out)
-        return
-    }
-
-    if (node.type === 'ArrayExpression') {
-        for (const element of node.elements)
-            if (element) extractFromUiValue(unwrapArgument(element), content, offsetShift, out)
-        return
-    }
-
-    if (node.type === 'ObjectExpression') {
-        for (const prop of node.properties)
-            if (prop.type === 'Property') extractFromUiValue(prop.value, content, offsetShift, out)
-        return
-    }
-
-    if (node.type === 'ConditionalExpression') {
-        extractFromUiValue(node.consequent, content, offsetShift, out)
-        extractFromUiValue(node.alternate, content, offsetShift, out)
-        return
-    }
-
-    if (node.type === 'LogicalExpression') {
-        if (node.operator !== '&&' || node.left.type === 'LogicalExpression')
-            extractFromUiValue(node.left, content, offsetShift, out)
-        extractFromUiValue(node.right, content, offsetShift, out)
+            extractFromExpression(node.left, content, offsetShift, out, mode)
+        extractFromExpression(node.right, content, offsetShift, out, mode)
         return
     }
 
     if (node.type === 'CallExpression') {
         if (isClassHelperCall(node)) {
             for (const arg of node.arguments)
-                extractFromClassValueExpression(unwrapArgument(arg), content, offsetShift, out)
+                extractFromExpression(unwrapArgument(arg), content, offsetShift, out, 'class')
             return
         }
-        for (const arg of node.arguments) {
-            const unwrapped = unwrapArgument(arg)
-            if (
-                unwrapped.type === 'ArrowFunctionExpression' ||
-                unwrapped.type === 'FunctionExpression'
-            )
-                extractFromUiValue(unwrapped, content, offsetShift, out)
+        if (mode === 'ui') {
+            for (const arg of node.arguments) {
+                const unwrapped = unwrapArgument(arg)
+                if (
+                    unwrapped.type === 'ArrowFunctionExpression' ||
+                    unwrapped.type === 'FunctionExpression'
+                )
+                    extractFromExpression(unwrapped, content, offsetShift, out, 'ui')
+            }
         }
         return
     }
 
+    if (mode !== 'ui') return
+
     if (node.type === 'ArrowFunctionExpression') {
         if (node.body.type === 'BlockStatement')
             extractFromUiBlockBody(node.body, content, offsetShift, out)
-        else extractFromUiValue(node.body, content, offsetShift, out)
+        else extractFromExpression(node.body, content, offsetShift, out, 'ui')
         return
     }
 
@@ -333,7 +297,7 @@ function walkJsProgram(
         CallExpression(node: CallExpression) {
             if (isSkipped(node.start, node.end) || !isClassHelperCall(node)) return
             for (const arg of node.arguments)
-                extractFromClassValueExpression(unwrapArgument(arg), content, offsetShift, out)
+                extractFromExpression(unwrapArgument(arg), content, offsetShift, out, 'class')
             skippedRanges.push({ start: node.start, end: node.end })
         },
         ObjectExpression(node: ObjectExpression) {
@@ -343,10 +307,10 @@ function walkJsProgram(
                     continue
                 const keyName = getPropertyKeyName(prop.key)
                 if (keyName === 'ui') {
-                    extractFromUiValue(prop.value, content, offsetShift, out)
+                    extractFromExpression(prop.value, content, offsetShift, out, 'ui')
                     skippedRanges.push({ start: prop.start, end: prop.end })
                 } else if (keyName === 'class') {
-                    extractFromClassValueExpression(prop.value, content, offsetShift, out)
+                    extractFromExpression(prop.value, content, offsetShift, out, 'class')
                     skippedRanges.push({ start: prop.start, end: prop.end })
                 }
             }
@@ -367,8 +331,7 @@ function extractVueTemplateExpression(
     const shift = expStartOffset - 1
     for (const statement of parsed.program.body) {
         if (statement.type !== 'ExpressionStatement') continue
-        if (kind === 'ui') extractFromUiValue(statement.expression, content, shift, out)
-        else extractFromClassValueExpression(statement.expression, content, shift, out)
+        extractFromExpression(statement.expression, content, shift, out, kind)
     }
 }
 
@@ -483,6 +446,30 @@ export async function loadTailwindDesignSystem(
     return await __unstable__loadDesignSystem(css, { base: path.dirname(stylesheetPath) })
 }
 
+const canonicalCacheBySystem = new WeakMap<DesignSystemLike, Map<string, string | null>>()
+
+function resolveCanonicalToken(designSystem: DesignSystemLike, token: string): string | null {
+    let cache = canonicalCacheBySystem.get(designSystem)
+    if (!cache) {
+        cache = new Map()
+        canonicalCacheBySystem.set(designSystem, cache)
+    }
+
+    const cached = cache.get(token)
+    if (cached !== undefined) return cached
+
+    const [compiled] = designSystem.candidatesToCss([token])
+    if (!compiled) {
+        cache.set(token, null)
+        return null
+    }
+
+    const [canonical] = designSystem.canonicalizeCandidates([token], { rem: 16 })
+    const resolved = canonical && canonical !== token ? canonical : null
+    cache.set(token, resolved)
+    return resolved
+}
+
 export function checkContentForCanonicalClasses(
     content: string,
     filePath: string,
@@ -501,11 +488,8 @@ export function checkContentForCanonicalClasses(
         if (seen.has(key)) continue
         seen.add(key)
 
-        const [compiled] = designSystem.candidatesToCss([token])
-        if (!compiled) continue
-
-        const [canonical] = designSystem.canonicalizeCandidates([token], { rem: 16 })
-        if (!canonical || canonical === token) continue
+        const canonical = resolveCanonicalToken(designSystem, token)
+        if (!canonical) continue
 
         const { line, column } = getLineColumn(lineStarts, start)
         issues.push({
@@ -542,7 +526,7 @@ export function applyCanonicalFixes(
 }
 
 async function collectFiles(roots: ReadonlyArray<string>): Promise<Array<string>> {
-    const files: Array<string> = []
+    const files = new Set<string>()
 
     async function walk(directory: string) {
         let entries
@@ -558,13 +542,24 @@ async function collectFiles(roots: ReadonlyArray<string>): Promise<Array<string>
                 continue
             }
             if (entry.isFile() && SUPPORTED_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
-                files.push(path.join(directory, entry.name))
+                files.add(path.join(directory, entry.name))
         }
     }
 
-    for (const root of roots) await walk(path.resolve(process.cwd(), root))
-    files.sort()
-    return files
+    for (const root of roots) {
+        const resolved = path.resolve(process.cwd(), root)
+        let info
+        try {
+            info = await stat(resolved)
+        } catch {
+            continue
+        }
+        if (info.isDirectory()) await walk(resolved)
+        else if (info.isFile() && SUPPORTED_EXTENSIONS.has(path.extname(resolved).toLowerCase()))
+            files.add(resolved)
+    }
+
+    return Array.from(files).sort()
 }
 
 async function runCli(argv: ReadonlyArray<string>): Promise<number> {

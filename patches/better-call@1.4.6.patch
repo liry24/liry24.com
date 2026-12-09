@@ -6,7 +6,7 @@ index 5b03dbe00dbecf6561db2a40a1fa38be5f997eb7..e6c0d1991a63e19b0967441f723fbc99
    };
  }
  declare const createRouter: <E extends Record<string, Endpoint>, Config extends RouterConfig>(endpoints: E, config?: Config) => {
-+  match: (request: Request) => { path: string; route: { data: E[keyof E]; params?: Record<string, string> } } | undefined;
++  match: (request: Request) => { path: string; route: { data: E[keyof E]; params?: Record<string, string> }; url: URL } | undefined;
    handler: (request: Request) => Promise<Response>;
    endpoints: E;
  };
@@ -14,7 +14,7 @@ diff --git a/dist/router.mjs b/dist/router.mjs
 index d701f80ebcfef41afd652799528cca8840f1c361..f4fee8dbc015195e455271325a6d0c4c50a7db82 100644
 --- a/dist/router.mjs
 +++ b/dist/router.mjs
-@@ -25,30 +25,27 @@ const createRouter$1 = (endpoints, config) => {
+@@ -25,30 +25,26 @@ const createRouter$1 = (endpoints, config) => {
  	}
  	if (config?.routerMiddleware?.length) for (const { path, middleware } of config.routerMiddleware) addRoute(middlewareRouter, "*", path, middleware);
  	const basePath = config?.basePath && config.basePath !== "/" ? config.basePath.replace(/\/+$/, "") : "";
@@ -43,7 +43,7 @@ index d701f80ebcfef41afd652799528cca8840f1c361..f4fee8dbc015195e455271325a6d0c4c
 -		});
 -		if (!route?.data) return new Response(null, {
 +		if (path.endsWith("/") !== route?.data?.path?.endsWith("/") && !config?.skipTrailingSlashes) return;
-+		if (route?.data) return { path, route };
++		if (route?.data) return { path, route, url };
 +	};
 +	const processRequest = async (request) => {
 +		const matched = match(request);
@@ -51,8 +51,7 @@ index d701f80ebcfef41afd652799528cca8840f1c361..f4fee8dbc015195e455271325a6d0c4c
  			status: 404,
  			statusText: "Not Found"
  		});
-+		const { path, route } = matched;
-+		const url = new URL(request.url);
++		const { path, route, url } = matched;
  		const query = {};
  		url.searchParams.forEach((value, key) => {
  			if (key in query) {

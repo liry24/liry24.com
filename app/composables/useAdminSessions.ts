@@ -5,21 +5,18 @@ export const useAdminSessions = () => {
     const sessions = ref<Array<Session>>([])
     const busy = ref(false)
     const failure = ref('')
-
-    watch(
-        () => session.value?.id,
-        () => {
-            sessions.value = []
-            failure.value = ''
-        },
-        { flush: 'sync' },
-    )
+    let generation = 0
+    let activeWrite = false
 
     async function run(token?: string, all = false) {
-        if (busy.value) return
+        const isWrite = Boolean(token || all)
+        if (isWrite && activeWrite) return
+        if (!isWrite && busy.value && activeWrite) return
 
         const sessionId = session.value?.id
+        const currentGeneration = ++generation
         busy.value = true
+        if (isWrite) activeWrite = true
         failure.value = ''
 
         try {
@@ -35,14 +32,28 @@ export const useAdminSessions = () => {
             const result = await authClient.listSessions()
             if (result.error) throw new Error(result.error.message || 'Could not list sessions.')
 
-            if (sessionId === session.value?.id) sessions.value = result.data ?? []
+            if (currentGeneration === generation && sessionId === session.value?.id)
+                sessions.value = result.data ?? []
         } catch {
-            if (sessionId === session.value?.id)
+            if (currentGeneration === generation && sessionId === session.value?.id)
                 failure.value = 'Could not update sessions. Please try again.'
         } finally {
-            busy.value = false
+            if (isWrite) activeWrite = false
+            if (currentGeneration === generation) busy.value = false
         }
     }
+
+    watch(
+        () => session.value?.id,
+        (nextId, prevId) => {
+            generation += 1
+            sessions.value = []
+            failure.value = ''
+            busy.value = false
+            if (nextId && nextId !== prevId) void run()
+        },
+        { flush: 'sync' },
+    )
 
     onMounted(() => {
         void run()

@@ -28,21 +28,19 @@ export default defineNuxtRouteMiddleware(async (to) => {
         verifiedPath.value === to.path
     ) {
         verifiedPath.value = ''
-        setAdminSessionVerified(true)
         return
     }
-    if (isAdminSessionVerified()) return
 
-    const { data: session, error } = await authClient.getSession()
-    setAdminSessionVerified(!error && session?.user.role === 'admin')
-    if (error) {
+    const native = useUserSession()
+    const current = await native.refresh()
+    if (native.error.value) {
         throw createError({
-            status: error.status || 500,
-            statusText: error.message || 'Could not verify session',
+            status: 500,
+            statusText: native.error.value.message || 'Could not verify session',
         })
     }
-    if (!session?.user) return navigateTo(to.fullPath, { external: true })
+    if (!current?.user) return navigateTo(to.fullPath, { external: true })
 
-    if (session.user.role !== 'admin')
+    if (current.user.role !== 'admin')
         throw createError({ status: 403, statusText: 'Access denied' })
 })

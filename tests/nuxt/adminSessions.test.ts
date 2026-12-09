@@ -125,7 +125,11 @@ test('failures are visible, concurrent writes are ignored, and identities cannot
 
     finishList({ data: [{ id: 'stale-session' }] })
     await refresh
-    expect(sessions.sessions.value).toEqual([])
+    await vi.waitFor(() => {
+        expect(sessions.busy.value).toBe(false)
+    })
+    expect(sessions.sessions.value.map(({ id }) => id)).not.toContain('stale-session')
+    expect(sessions.sessions.value.map(({ id }) => id)).toEqual(['current', 'other', 'spare'])
 })
 
 test.each([

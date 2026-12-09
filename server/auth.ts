@@ -86,6 +86,7 @@ export default defineAuth(({ env, request, requestOrigin }) => {
                 create: {
                     before: async (user) => {
                         const email = typeof user.email === 'string' ? user.email.toLowerCase() : ''
+                        if (!local && adminEmails.size === 0 && adminSubs.size === 0) return false
                         if (adminEmails.size > 0) {
                             if (adminEmails.has(email)) return { data: { ...user, role: 'admin' } }
 
@@ -97,7 +98,7 @@ export default defineAuth(({ env, request, requestOrigin }) => {
             },
             account: {
                 create: {
-                    before: async (account) => {
+                    before: async (account, ctx) => {
                         const hasIssuer =
                             'issuer' in account &&
                             typeof account.issuer === 'string' &&
@@ -110,8 +111,20 @@ export default defineAuth(({ env, request, requestOrigin }) => {
                             adminSubs.size > 0 &&
                             account.providerId === 'pocket-id' &&
                             !adminSubs.has(account.accountId)
-                        )
+                        ) {
+                            const adapter = ctx?.context?.internalAdapter
+                            if (adapter && typeof account.userId === 'string') {
+                                const existing = await adapter
+                                    .findUserById(account.userId)
+                                    .catch(() => null)
+                                if (
+                                    existing &&
+                                    (!('role' in existing) || existing.role !== 'admin')
+                                )
+                                    await adapter.deleteUser(account.userId).catch(() => undefined)
+                            }
                             return false
+                        }
 
                         return { data: withIssuer }
                     },

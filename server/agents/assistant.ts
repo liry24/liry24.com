@@ -77,7 +77,10 @@ function createGoogleDiagnosticFetch(
 }
 
 async function resolveAdminSession(request: Request) {
-    const session = await useAuth(request).api.getSession({ headers: request.headers })
+    const session = await useAuth(request).api.getSession({
+        headers: request.headers,
+        query: { disableCookieCache: true },
+    })
     if (!session?.user) return null
 
     if (!isAdminUser(session.user)) {

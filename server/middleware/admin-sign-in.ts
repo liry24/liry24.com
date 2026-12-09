@@ -5,10 +5,22 @@ import { z } from 'zod'
 const signInResult = z.object({ url: z.url({ protocol: /^https?$/u }) })
 const localSessionParam = 'local-session'
 
+const forwardedSignInHeaders = [
+    'cookie',
+    'user-agent',
+    'accept-language',
+    'cf-connecting-ip',
+    'x-forwarded-for',
+]
+
 export default defineEventHandler(async (event) => {
     if (!isAdminPath(event.url.pathname)) return
 
     event.res.headers.set('Cache-Control', 'private, no-store')
+    if (!event.url.pathname.startsWith('/admin')) {
+        const normalizedPath = `/admin${event.url.pathname.slice(6)}`
+        return sendRedirect(event, normalizedPath + event.url.search, 302)
+    }
     const local = import.meta.dev && localAdminAuth(event.url.origin)
     const target = new URL(event.url)
     const localSessionAttempted = target.searchParams.has(localSessionParam)
@@ -16,12 +28,14 @@ export default defineEventHandler(async (event) => {
     if (localSessionAttempted) target.searchParams.delete(localSessionParam)
 
     const callbackURL = adminRedirect(target.pathname + target.search)
-    const session = await getAppSession(event)
+    const session = await getAppSession(event, { disableCookieCache: true })
     if (session?.user) {
         if (!isAdminUser(session.user))
             throw createError({ status: 403, statusText: 'Access denied' })
         if (pocketSignInFailed) return sendRedirect(event, pocketIdRetryPath(callbackURL), 302)
         if (localSessionAttempted) return sendRedirect(event, callbackURL, 302)
+        const { token: _token, ...safeSession } = session.session
+        event.context.adminSession = { session: safeSession, user: session.user }
         return
     }
 
@@ -62,10 +76,15 @@ export default defineEventHandler(async (event) => {
     const errorTarget = new URL(callbackURL, event.url.origin)
     errorTarget.searchParams.set(pocketIdErrorParam, '1')
     const errorCallbackURL = errorTarget.pathname + errorTarget.search
-    const headers = new Headers(event.req.headers)
-    headers.set('origin', event.url.origin)
-    headers.set('content-type', 'application/json')
-    headers.set('accept', 'application/json')
+    const headers = new Headers({
+        origin: event.url.origin,
+        'content-type': 'application/json',
+        accept: 'application/json',
+    })
+    for (const name of forwardedSignInHeaders) {
+        const value = event.req.headers.get(name)
+        if (value) headers.set(name, value)
+    }
     // Run the internal POST with this event's host data, so Better Auth rate-limits it by the
     // host-reported client address and reads this request's bindings.
     const outer = getStandardContext(event.req)

@@ -16,6 +16,12 @@ const retryAdminPath = computed(() => {
     if (data && typeof data === 'object' && 'retryAdminPath' in data)
         return adminRedirect(data.retryAdminPath)
 })
+
+const errorHeading = computed(
+    () => props.error.statusText || props.error.message || 'Unknown Error',
+)
+
+const handleReturnHome = () => clearError({ redirect: '/' })
 </script>
 
 <template>
@@ -27,7 +33,7 @@ const retryAdminPath = computed(() => {
                 {{ props.error.status }}
             </h1>
             <h2 class="text-muted text-lg">
-                {{ props.error.statusText }}
+                {{ errorHeading }}
             </h2>
             <UButton
                 v-if="retryAdminPath"
@@ -38,12 +44,12 @@ const retryAdminPath = computed(() => {
                 size="lg"
             />
             <UButton
-                to="/"
                 label="Back to Home"
                 icon="mingcute:arrow-left-line"
                 variant="soft"
                 size="lg"
                 class="mt-4"
+                @click="handleReturnHome"
             />
         </UMain>
     </UApp>
