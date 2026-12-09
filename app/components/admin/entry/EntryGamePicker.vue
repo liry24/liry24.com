@@ -16,7 +16,6 @@ const emit = defineEmits<{ select: [game: GameSearchResult] }>()
 
 const open = ref(false)
 const searchText = ref('')
-const failedImages = reactive(new Set<string>())
 
 const catalogByIgdbId = computed(() => {
     const map = new Map<number, GameCatalogItem>()
@@ -36,14 +35,7 @@ const {
 })
 
 const catalogResults = computed<Array<GameSearchResult>>(() =>
-    props.catalog.map((item) => ({
-        id: item.id,
-        igdbId: item.data.igdbId,
-        slug: item.data.slug,
-        name: item.data.name,
-        cover: item.data.cover ?? null,
-        icon: item.data.icon ?? null,
-    })),
+    props.catalog.map(gameCatalogToSearchResult),
 )
 
 const filteredCatalog = computed(() => {
@@ -83,12 +75,6 @@ const optionByValue = computed(() => new Map(optionItems.value.map((item) => [it
 
 const selectedValue = computed(() => (props.selected ? String(props.selected.igdbId) : ''))
 
-function gameImageSrc(game: GameSearchResult | undefined): string | undefined {
-    if (!game) return undefined
-    const src = mediaUrl(game.icon) || game.cover || undefined
-    return src && !failedImages.has(src) ? src : undefined
-}
-
 function handleSelect(value: string) {
     const picked = optionByValue.value.get(value)
     if (!picked) return
@@ -116,22 +102,7 @@ function handleSelect(value: string) {
                 @select="handleSelect"
             >
                 <template #item="{ item }">
-                    <img
-                        v-if="gameImageSrc(item.game)"
-                        :src="gameImageSrc(item.game)"
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        class="size-6 shrink-0 rounded object-cover"
-                        @error="failedImages.add(gameImageSrc(item.game) ?? '')"
-                    />
-                    <span
-                        v-else
-                        class="bg-elevated text-muted flex size-6 shrink-0 items-center justify-center rounded"
-                        aria-hidden="true"
-                    >
-                        <Icon name="mingcute:game-2-fill" class="size-3.5" />
-                    </span>
+                    <AdminGameThumb :icon="item.game.icon" :cover="item.game.cover" size="xs" />
                     <div class="min-w-0 flex-1">
                         <div class="truncate font-medium">{{ item.label }}</div>
                         <div class="text-muted truncate font-mono text-xs">
@@ -165,22 +136,7 @@ function handleSelect(value: string) {
             v-if="selected"
             class="bg-elevated/40 border-default flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs"
         >
-            <img
-                v-if="gameImageSrc(selected)"
-                :src="gameImageSrc(selected)"
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class="size-7 shrink-0 rounded object-cover"
-                @error="failedImages.add(gameImageSrc(selected) ?? '')"
-            />
-            <span
-                v-else
-                class="bg-elevated text-muted flex size-7 shrink-0 items-center justify-center rounded"
-                aria-hidden="true"
-            >
-                <Icon name="mingcute:game-2-fill" class="size-4" />
-            </span>
+            <AdminGameThumb :icon="selected.icon" :cover="selected.cover" size="sm" />
             <div class="min-w-0 flex-1">
                 <p class="truncate font-medium">{{ selected.name }}</p>
                 <p class="text-muted truncate font-mono">{{ selected.slug }}</p>

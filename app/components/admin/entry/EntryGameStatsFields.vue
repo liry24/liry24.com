@@ -91,16 +91,7 @@ function initGameState(game: GameSearchResult, catalogEntry?: GameCatalogItem): 
         : []
 
     const state: GameDraftState = {
-        game: catalogEntry
-            ? {
-                  id: catalogEntry.id,
-                  igdbId: catalogEntry.data.igdbId,
-                  slug: catalogEntry.data.slug,
-                  name: catalogEntry.data.name,
-                  cover: catalogEntry.data.cover ?? null,
-                  icon: catalogEntry.data.icon ?? null,
-              }
-            : game,
+        game: catalogEntry ? gameCatalogToSearchResult(catalogEntry) : game,
         metricsDraft,
         primaryUid,
         statDraftsByUid,
@@ -118,17 +109,7 @@ watch(
         if (data.value.game) {
             const matched = catalogById.value.get(data.value.game)
             if (matched) {
-                const state = initGameState(
-                    {
-                        id: matched.id,
-                        igdbId: matched.data.igdbId,
-                        slug: matched.data.slug,
-                        name: matched.data.name,
-                        cover: matched.data.cover ?? null,
-                        icon: matched.data.icon ?? null,
-                    },
-                    matched,
-                )
+                const state = initGameState(gameCatalogToSearchResult(matched), matched)
                 selectedIgdbId.value = state.game.igdbId
             }
             return
@@ -136,17 +117,7 @@ watch(
         if (entries.length === 1 && !props.editingId) {
             const only = entries[0]
             if (only) {
-                const state = initGameState(
-                    {
-                        id: only.id,
-                        igdbId: only.data.igdbId,
-                        slug: only.data.slug,
-                        name: only.data.name,
-                        cover: only.data.cover ?? null,
-                        icon: only.data.icon ?? null,
-                    },
-                    only,
-                )
+                const state = initGameState(gameCatalogToSearchResult(only), only)
                 selectedIgdbId.value = state.game.igdbId
                 data.value.game = only.id
             }
@@ -175,14 +146,9 @@ function handleSelectGame(game: GameSearchResult) {
 }
 
 function existingKeysExcept(uid: string): ReadonlySet<string> {
-    const state = activeState.value
-    if (!state) return new Set()
-    return new Set(
-        state.metricsDraft
-            .filter((item) => item.uid !== uid)
-            .map((item) => item.key.trim())
-            .filter(Boolean),
-    )
+    return activeState.value
+        ? existingMetricKeysExcept(activeState.value.metricsDraft, uid)
+        : new Set()
 }
 
 function isExpanded(uid: string): boolean {
@@ -200,8 +166,7 @@ function toggleExpanded(uid: string) {
 function addMetric() {
     const state = activeState.value
     if (!state) return
-    const existingKeys = new Set(state.metricsDraft.map((item) => item.key.trim()).filter(Boolean))
-    const next = createMetricDraft(existingKeys)
+    const next = createMetricDraft(existingMetricKeysExcept(state.metricsDraft))
     state.metricsDraft.push(next)
     state.statDraftsByUid[next.uid] = { number: '' }
     if (!state.primaryUid) state.primaryUid = next.uid

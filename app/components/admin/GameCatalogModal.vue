@@ -13,12 +13,6 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const busyId = ref<string | null>(null)
-const failedImages = reactive(new Set<string>())
-
-function imageSrc(item: GameCatalogItem): string | undefined {
-    const src = mediaUrl(item.data.icon) || item.data.cover || undefined
-    return src && !failedImages.has(src) ? src : undefined
-}
 
 function statsCount(id: string): number {
     return props.statCounts[id] ?? 0
@@ -78,22 +72,7 @@ async function deleteGame(item: GameCatalogItem) {
                     class="border-default bg-default flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
                 >
                     <div class="flex min-w-0 flex-1 items-center gap-3">
-                        <img
-                            v-if="imageSrc(item)"
-                            :src="imageSrc(item)"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            class="size-9 shrink-0 rounded object-cover"
-                            @error="failedImages.add(imageSrc(item) ?? '')"
-                        />
-                        <span
-                            v-else
-                            class="bg-elevated text-muted flex size-9 shrink-0 items-center justify-center rounded"
-                            aria-hidden="true"
-                        >
-                            <Icon name="mingcute:game-2-fill" class="size-5" />
-                        </span>
+                        <AdminGameThumb :icon="item.data.icon" :cover="item.data.cover" size="lg" />
                         <div class="min-w-0 flex-1">
                             <p class="truncate font-medium">{{ item.data.name }}</p>
                             <div class="mt-0.5 flex flex-wrap items-center gap-2 text-xs">

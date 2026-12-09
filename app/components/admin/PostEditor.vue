@@ -489,24 +489,13 @@ const openLivePreview = async () => {
         </template>
 
         <template #body>
-            <UAlert
-                v-if="lease.lockedByOther.value"
-                role="alert"
-                color="error"
-                variant="subtle"
-                :title="`${lease.holder.value?.user.name || 'Another editor session'} currently holds the edit lock for this post.`"
-            >
-                <template #actions>
-                    <UButton
-                        label="Take over editing"
-                        size="xs"
-                        variant="outline"
-                        color="neutral"
-                        :loading="lease.takingOver.value"
-                        @click="lease.takeover()"
-                    />
-                </template>
-            </UAlert>
+            <AdminLeaseBanner
+                :locked="lease.lockedByOther.value"
+                :holder-name="lease.holder.value?.user.name"
+                :taking-over="lease.takingOver.value"
+                subject="for this post"
+                @takeover="lease.takeover()"
+            />
             <UAlert
                 v-if="unconfirmedNewPost"
                 role="alert"
