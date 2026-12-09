@@ -12,8 +12,6 @@ export default defineEventHandler(async (event): Promise<GameSearchResponse> => 
     const query = String(params.q ?? '').trim()
     if (query.length > 100) throw createError({ status: 400, statusText: 'Search is too long' })
 
-    event.res.headers.set('Cache-Control', 'private, no-store')
-
     const slugs = Array.isArray(params.slug) ? params.slug : params.slug ? [params.slug] : []
     const numericId = /^\d+$/.test(query) ? Number(query) : 0
     const id = Number.isSafeInteger(numericId) && numericId > 0 ? numericId : undefined

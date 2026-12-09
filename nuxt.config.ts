@@ -203,6 +203,9 @@ export default defineNuxtConfig({
             appLayout: 'admin',
             headers: { 'cache-control': 'private, no-store' },
         },
+        '/api/admin/**': {
+            headers: { 'cache-control': 'private, no-store' },
+        },
     },
 
     nitro: {
