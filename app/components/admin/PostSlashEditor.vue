@@ -50,12 +50,17 @@ const findGames: TriggerItemsLoader = async (query, { signal }) => {
         signal.throwIfAborted()
         searchWarning.value = result.warning
         searchSource.value = result.source
-        candidates.clear()
         const items = result.games.map((game) => {
             const value = `game:${game.igdbId}`
+            candidates.delete(value)
             candidates.set(value, game)
             return { value, label: game.name }
         })
+        while (candidates.size > 200) {
+            const oldest = candidates.keys().next().value
+            if (oldest === undefined) break
+            candidates.delete(oldest)
+        }
         return items.slice(0, 12)
     } catch (error) {
         if (signal.aborted) throw error

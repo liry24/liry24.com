@@ -10,6 +10,7 @@ const router = useRouter()
 const request = useRequestFetch()
 
 const docId = ref(id ?? '')
+const urlSyncedToDoc = ref(false)
 const title = ref('')
 const slug = ref<string>()
 const manualSlug = ref(false)
@@ -45,7 +46,6 @@ const pendingAction = ref<PostAction | 'unschedule' | null>(null)
 const previewing = ref(false)
 const { uploading, uploadSingle } = useAdminMediaUpload('posts')
 const lease = useAdminContentLease({ collection: 'posts', id: docId })
-let hydratingDocument = false
 const errors = ref<Record<string, string>>({})
 // A new post may exist although its save answer was lost: hold further saves until the editor
 // checks the posts list, so a retry does not create the post twice.
@@ -133,7 +133,7 @@ const loadDocument = async () => {
     if (!isPostData(doc.data)) throw new Error('Invalid post document')
 
     const post = doc.data
-    hydratingDocument = true
+    pauseInputWatch()
     try {
         docId.value = doc.id
         title.value = post.title ?? ''
@@ -152,9 +152,8 @@ const loadDocument = async () => {
         schedules.value = doc.schedules
         if (showPreview.value) void refreshPreview()
     } finally {
-        void nextTick().then(() => {
-            hydratingDocument = false
-        })
+        await nextTick()
+        resumeInputWatch()
     }
 
     if (import.meta.server) return
@@ -170,9 +169,7 @@ const loadDocument = async () => {
     if (missing.length) void loadMentionedGames(missing, generation)
 }
 
-if (id) await loadDocument()
-
-watch(
+const { pause: pauseInputWatch, resume: resumeInputWatch } = watchPausable(
     [
         title,
         body,
@@ -185,12 +182,15 @@ watch(
         seoDescription,
         seoCanonical,
         seoNoindex,
+        seoImage,
     ],
     () => {
-        if (!hydratingDocument) lease.markInput()
+        lease.markInput()
     },
     { deep: true },
 )
+
+if (id) await loadDocument()
 
 const coverFile = shallowRef<File | null>(null)
 const acceptedCoverTypes = new Set([
@@ -319,6 +319,7 @@ const runPostAction = async (
     if (busy.value || unconfirmedNewPost.value) return
 
     pendingAction.value = action
+    let savedId: string | undefined
     try {
         const saved = await saveDraft()
         if (!saved) {
@@ -333,6 +334,7 @@ const runPostAction = async (
             return
         }
 
+        savedId = saved.id
         if (action !== 'draft') {
             // Publish the version that this save wrote. The server answers 409 when the draft
             // changed after it.
@@ -352,6 +354,14 @@ const runPostAction = async (
         if (!id) await router.replace(`/admin/posts/${encodeURIComponent(saved.id)}`)
         else await loadDocument()
     } catch (error) {
+        if (!id && savedId && import.meta.client) {
+            window.history.replaceState(
+                window.history.state,
+                '',
+                `/admin/posts/${encodeURIComponent(savedId)}`,
+            )
+            urlSyncedToDoc.value = true
+        }
         toastAdminError(error, actionLabels[action].failure)
         draftConflict.value = adminErrorStatus(error) === 409
     } finally {
@@ -413,7 +423,7 @@ const openLivePreview = async () => {
     >
         <template #header>
             <UDashboardNavbar
-                :title="id ? `Edit post: ${displayTitle || docId}` : 'New post'"
+                :title="id || urlSyncedToDoc ? `Edit post: ${displayTitle || docId}` : 'New post'"
                 icon="mingcute:document-2-fill"
             >
                 <template #right>

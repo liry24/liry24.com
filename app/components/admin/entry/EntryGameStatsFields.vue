@@ -26,7 +26,7 @@ const props = defineProps<{
     catalogItems?: Array<GameCatalogItem>
     catalogMeta?: Record<string, GameCatalogMeta>
 }>()
-defineEmits<{ busy: [busy: boolean] }>()
+const emit = defineEmits<{ busy: [busy: boolean]; dirty: [] }>()
 
 const shouldFetchCatalog = computed(() => props.catalogItems === undefined)
 const {
@@ -259,6 +259,7 @@ function getSubmission(): GameStatsSubmissionResult {
         }
     }
 
+    lastSubmittedValues = valueResult.values
     return {
         game: activeCatalogItem.value?.id ?? state.game.id,
         values: valueResult.values,
@@ -271,7 +272,38 @@ function getSubmission(): GameStatsSubmissionResult {
     }
 }
 
-defineExpose({ getSubmission })
+let lastSubmittedValues: Array<{ key: string }> = []
+let hydratingStats = true
+onMounted(() => {
+    hydratingStats = false
+})
+
+watch(
+    [selectedIgdbId, statesByIgdbId],
+    () => {
+        if (!hydratingStats) emit('dirty')
+    },
+    { deep: true },
+)
+
+function mapServerErrors(fields: Record<string, string>): Record<string, string> {
+    const state = activeState.value
+    if (!state) return fields
+    const mapped = mapGameMetricServerErrors(fields, state.metricsDraft, {
+        metricsSourcePrefix: 'gameConfig.metrics',
+        submittedValues: lastSubmittedValues,
+    })
+    for (const metricDraft of state.metricsDraft) {
+        const prefix = `gameConfig.metrics.${metricDraft.uid}.`
+        if (Object.keys(mapped).some((path) => path.startsWith(prefix))) {
+            if (!state.expandedUids.includes(metricDraft.uid))
+                state.expandedUids = [...state.expandedUids, metricDraft.uid]
+        }
+    }
+    return mapped
+}
+
+defineExpose({ getSubmission, mapServerErrors })
 </script>
 
 <template>

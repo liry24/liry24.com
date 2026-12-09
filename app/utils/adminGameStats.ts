@@ -269,3 +269,69 @@ export function spliceGroupOrder(
         return nextGroupIds[cursor++] ?? id
     })
 }
+
+export function mapGameMetricServerErrors(
+    fields: Record<string, string>,
+    metricsDraft: ReadonlyArray<AdminMetricDraft>,
+    options: {
+        metricsSourcePrefix?: 'data.metrics' | 'gameConfig.metrics'
+        submittedValues?: ReadonlyArray<{ key: string }>
+    } = {},
+) {
+    const metricsPrefix = options.metricsSourcePrefix ?? 'gameConfig.metrics'
+    const uidByMetricKey = new Map(metricsDraft.map((metric) => [metric.key.trim(), metric.uid]))
+    const mapped: Record<string, string> = {}
+
+    for (const [path, message] of Object.entries(fields)) {
+        if (path === metricsPrefix) {
+            mapped['gameConfig.metrics'] = message
+            continue
+        }
+        if (path.startsWith(`${metricsPrefix}.`)) {
+            const rest = path.slice(metricsPrefix.length + 1)
+            const parts = rest.split('.')
+            const metricIndex = Number(parts[0])
+            const metric = Number.isInteger(metricIndex) ? metricsDraft[metricIndex] : undefined
+            if (metric) {
+                if (parts[1] === 'positions' && parts.length >= 3) {
+                    const posIndex = Number(parts[2])
+                    const position = Number.isInteger(posIndex)
+                        ? metric.positions[posIndex]
+                        : undefined
+                    if (position) {
+                        const tail = parts.slice(3).join('.')
+                        mapped[
+                            tail
+                                ? `gameConfig.metrics.${metric.uid}.positions.${position.uid}.${tail}`
+                                : `gameConfig.metrics.${metric.uid}.positions.${position.uid}`
+                        ] = message
+                        continue
+                    }
+                }
+                const tail = parts.slice(1).join('.')
+                mapped[
+                    tail
+                        ? `gameConfig.metrics.${metric.uid}.${tail}`
+                        : `gameConfig.metrics.${metric.uid}`
+                ] = message
+                continue
+            }
+        }
+        if (options.submittedValues && path.startsWith('data.values.')) {
+            const rest = path.slice('data.values.'.length)
+            const parts = rest.split('.')
+            const valueIndex = Number(parts[0])
+            const entry = Number.isInteger(valueIndex)
+                ? options.submittedValues[valueIndex]
+                : undefined
+            const uid = entry ? uidByMetricKey.get(entry.key) : undefined
+            if (uid) {
+                const tail = parts.slice(1).join('.')
+                mapped[tail ? `data.values.${uid}.${tail}` : `data.values.${uid}`] = message
+                continue
+            }
+        }
+        mapped[path] = message
+    }
+    return mapped
+}

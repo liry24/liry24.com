@@ -257,10 +257,12 @@ async function savePeriodOrder() {
 
 // Editor & modal triggers
 const canAdd = computed(() => !reorderingAny.value)
+let modalRequestId = 0
 
 async function openCreate(presetGameId?: string, trigger?: HTMLElement | null) {
     if (!canAdd.value || editorOpen.value) return
-    if (!(await ensureCatalogMeta())) return
+    const requestId = ++modalRequestId
+    if (!(await ensureCatalogMeta()) || requestId !== modalRequestId) return
 
     editingEntry.value = undefined
     initialEntryData.value = presetGameId ? { game: presetGameId } : undefined
@@ -278,7 +280,8 @@ defineShortcuts({
 
 async function openEdit(event: MouseEvent, item: StatItem) {
     const trigger = event.currentTarget as HTMLElement | null
-    if (!(await ensureCatalogMeta())) return
+    const requestId = ++modalRequestId
+    if (!(await ensureCatalogMeta()) || requestId !== modalRequestId) return
 
     editTrigger.value = trigger
     editingEntry.value = { id: item.id, data: item.data }
@@ -287,7 +290,8 @@ async function openEdit(event: MouseEvent, item: StatItem) {
 }
 
 async function openGameSettings(item: GameCatalogItem, trigger: HTMLElement | null) {
-    if (!(await ensureCatalogMeta())) return
+    const requestId = ++modalRequestId
+    if (!(await ensureCatalogMeta()) || requestId !== modalRequestId) return
 
     catalogModalOpen.value = false
     editingGame.value = { id: item.id, data: item.data }
@@ -300,7 +304,8 @@ function openGameSettingsFromCatalog(item: GameCatalogItem, trigger: HTMLElement
 }
 
 async function openCatalog() {
-    if (await ensureCatalogMeta()) catalogModalOpen.value = true
+    const requestId = ++modalRequestId
+    if ((await ensureCatalogMeta()) && requestId === modalRequestId) catalogModalOpen.value = true
 }
 
 function groupImageSrc(group: GameStatsGroup): string | undefined {
