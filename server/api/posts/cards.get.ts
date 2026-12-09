@@ -11,12 +11,16 @@ export default defineEventHandler(async (event): Promise<PostCardsPage | Respons
     if (!parsed.success) throw createError({ status: 400, statusText: 'Invalid post query' })
 
     const input = parsed.data
-    const filterGame = input.game ? await gameCatalog().bySlug(input.game) : undefined
+    const catalog = gameCatalog()
+    const filterGame = input.game ? await catalog.bySlug(input.game) : undefined
     if (input.game && !filterGame) return { items: [], total: 0, games: {} }
 
-    const snapshot = await getPublishedPostsSnapshot()
+    const [snapshot, catalogRev] = await Promise.all([
+        getPublishedPostsSnapshot(),
+        catalog.revision(),
+    ])
     const revision = snapshot.revision
-    const etag = `post-cards-${revision ?? 'empty'}-${input.game ?? ''}-${input.limit}-${input.offset}`
+    const etag = `post-cards-${revision ?? 'empty'}-g${catalogRev}-${input.game ?? ''}-${input.limit}-${input.offset}`
     if (applyPublicCacheHeaders(event, etag)) return notModifiedResponse(event)
 
     return await buildPublishedPostCardsPage({

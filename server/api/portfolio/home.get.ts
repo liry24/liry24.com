@@ -1,6 +1,9 @@
 export default defineEventHandler(async (event): Promise<HomePortfolioResponse | Response> => {
-    const revision = await getPublishedRevision()
-    if (applyPublicCacheHeaders(event, `portfolio-home-${revision ?? 'empty'}`))
+    const [revision, catalogRev] = await Promise.all([
+        getPublishedRevision(),
+        gameCatalog().revision(),
+    ])
+    if (applyPublicCacheHeaders(event, `portfolio-home-${revision ?? 'empty'}-g${catalogRev}`))
         return notModifiedResponse(event)
 
     const [arts, socials, careers, skills, gameStats, posts] = await Promise.all([

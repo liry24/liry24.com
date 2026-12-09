@@ -7,6 +7,7 @@ export const gameCatalog = sqliteTable('game_catalog', {
     igdbId: integer('igdb_id').notNull().unique(),
     slug: text().notNull().unique(),
     data: text({ mode: 'json' }).$type<GameRecordData>().notNull(),
+    version: integer().notNull().default(0),
 })
 
 export const postSlugs = sqliteTable(

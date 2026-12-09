@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 
-function catalogLookupValues(values: ReadonlyArray<string>) {
+function catalogLookupValues<T extends string | number>(values: ReadonlyArray<T>) {
     const unique = [...new Set(values)]
     // D1 limits each statement to 100 bound parameters.
     return unique.length <= 100
@@ -12,6 +12,7 @@ export function gameCatalog() {
     const { db, schema } = useDatabase('default')
     const table = schema.gameCatalog
     const selection = { id: table.id, data: table.data }
+    const versionedSelection = { id: table.id, data: table.data, version: table.version }
 
     return {
         list: () => db.select(selection).from(table),
@@ -20,6 +21,13 @@ export function gameCatalog() {
             return items.sort(
                 (a, b) => (a.data.order ?? 0) - (b.data.order ?? 0) || a.id.localeCompare(b.id),
             )
+        },
+        async revision(): Promise<string> {
+            const row = await db.get<{ rev: string }>(sql`
+                SELECT count(*) || ':' || coalesce(sum(${table.igdbId}), 0) || ':' || coalesce(sum(${table.version}), 0) AS rev
+                FROM ${table}
+            `)
+            return row?.rev ?? '0:0:0'
         },
         async reorder(
             expected: Array<{ id: string; order: number }>,
@@ -35,7 +43,8 @@ export function gameCatalog() {
                     FROM json_each(${JSON.stringify(changes)})
                 )
                 UPDATE ${table}
-                SET data = json_set(data, '$.order', (SELECT rank FROM changes WHERE changes.id = ${table.id}))
+                SET data = json_set(data, '$.order', (SELECT rank FROM changes WHERE changes.id = ${table.id})),
+                    version = version + 1
                 WHERE ${table.id} IN (SELECT id FROM changes)
                     AND (SELECT count(*) FROM ${table}) = (SELECT count(*) FROM expected)
                     AND NOT EXISTS (
@@ -49,10 +58,21 @@ export function gameCatalog() {
             return result.length === changes.length
         },
         async get(id: string) {
-            return await db.select(selection).from(table).where(eq(table.id, id)).get()
+            return await db.select(versionedSelection).from(table).where(eq(table.id, id)).get()
         },
         async byIgdbId(igdbId: number) {
-            return await db.select(selection).from(table).where(eq(table.igdbId, igdbId)).get()
+            return await db
+                .select(versionedSelection)
+                .from(table)
+                .where(eq(table.igdbId, igdbId))
+                .get()
+        },
+        async byIgdbIds(igdbIds: ReadonlyArray<number>) {
+            if (!igdbIds.length) return []
+            return await db
+                .select(selection)
+                .from(table)
+                .where(inArray(table.igdbId, catalogLookupValues(igdbIds)))
         },
         async bySlug(slug: string) {
             return await db.select(selection).from(table).where(eq(table.slug, slug)).get()
@@ -90,20 +110,25 @@ export function gameCatalog() {
             return await db
                 .insert(table)
                 .values({ id, igdbId: data.igdbId, slug: data.slug, data })
-                .onConflictDoNothing({ target: table.igdbId })
-                .returning(selection)
+                .onConflictDoNothing()
+                .returning(versionedSelection)
                 .get()
         },
-        async update(id: string, previous: GameRecordData, data: GameRecordData) {
+        async update(id: string, expectedVersion: number, data: GameRecordData) {
             return await db
                 .update(table)
-                .set({ data })
-                .where(and(eq(table.id, id), eq(table.data, previous)))
-                .returning({ id: table.id })
+                .set({ data, version: sql`${table.version} + 1` })
+                .where(and(eq(table.id, id), eq(table.version, expectedVersion)))
+                .returning({ id: table.id, version: table.version })
                 .get()
         },
-        async remove(id: string) {
-            await db.delete(table).where(eq(table.id, id))
+        async remove(id: string): Promise<boolean> {
+            const deleted = await db
+                .delete(table)
+                .where(eq(table.id, id))
+                .returning({ id: table.id })
+                .get()
+            return Boolean(deleted)
         },
     }
 }
@@ -153,8 +178,15 @@ export async function insertCatalogGame(
         metrics: overrides?.metrics ?? [],
     })
     const saved = (await games.insert(id, parsed)) ?? (await games.byIgdbId(game.igdbId))
-    if (!saved)
-        throw createError({ status: 409, statusText: 'The game changed. Reload and try again.' })
+    if (!saved) {
+        const slugConflict = await games.bySlug(game.slug)
+        throw createError({
+            status: 409,
+            statusText: slugConflict
+                ? `Game slug "${game.slug}" is already used by another game.`
+                : 'The game changed. Reload and try again.',
+        })
+    }
 
     return saved
 }

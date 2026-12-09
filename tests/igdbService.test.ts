@@ -42,12 +42,19 @@ test('IGDB records map to game results with cover thumbnails', async () => {
     expect(await queryIgdb({ id: 2 })).toEqual([
         { igdbId: 2, slug: 'plain-game', name: 'Plain Game', cover: null },
     ])
+    expect(await queryIgdb({ ids: [1, 2] })).toHaveLength(2)
+    expect(await queryIgdb({ slugs: ['cover-game', 'plain-game'] })).toHaveLength(2)
 })
 
-test('unsafe slugs and upstream failures become a generic 502', async () => {
+test('unsafe slugs fail exact lookups with 502 but are skipped individually during search', async () => {
     setIgdbEmulator({
         mode: 'replace',
-        data: { games: [{ id: 1, slug: '../escape', name: 'Unsafe slug' }] },
+        data: {
+            games: [
+                { id: 1, slug: '../escape', name: 'Unsafe Game' },
+                { id: 2, slug: 'safe-game', name: 'Safe Game' },
+            ],
+        },
         onQuery: ({ query }) => {
             if (query.includes('outage'))
                 throw new IgdbError('HTTP_ERROR', 'request', { status: 500 })
@@ -56,6 +63,9 @@ test('unsafe slugs and upstream failures become a generic 502', async () => {
 
     await expect(queryIgdb({ id: 1 })).rejects.toMatchObject(unavailable)
     await expect(queryIgdb({ search: 'outage' })).rejects.toMatchObject(unavailable)
+    expect(await queryIgdb({ search: 'Game' })).toEqual([
+        { igdbId: 2, slug: 'safe-game', name: 'Safe Game', cover: null },
+    ])
 })
 
 test('without credentials only synthetic test runtimes fall back to the emulator', async () => {

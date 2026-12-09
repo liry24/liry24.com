@@ -27,6 +27,7 @@ interface AdminContentDocument {
 interface CollectionListOptions {
     ref?: ContentRef
     revision?: string
+    filter?: Record<string, string | Array<string>>
     limit?: number
     cursor?: string
 }
@@ -70,6 +71,7 @@ export async function listAllCollectionItems<TData>(
     collection: ListableCollection<TData>,
     ref: ContentRef = 'published',
     revision?: string,
+    filter?: Record<string, string | Array<string>>,
 ): Promise<Array<CollectionDocumentItem<TData>>> {
     const items: Array<CollectionDocumentItem<TData>> = []
     let cursor: string | undefined
@@ -80,6 +82,7 @@ export async function listAllCollectionItems<TData>(
         }
         if (activeRevision) options.revision = activeRevision
         else options.ref = ref
+        if (filter) options.filter = filter
         if (cursor) options.cursor = cursor
 
         const page = await collection.list(options)
