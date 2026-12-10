@@ -140,9 +140,9 @@ export const editorialContext = defineCapability({
                         if (collected.length > resolvedLimit) break
                     }
 
-                    hasMore = Boolean(result.hasMore)
-                    cursor = result.cursor
-                    if (!hasMore || !cursor) break
+                    hasMore = result.cursor !== null
+                    cursor = result.cursor ?? undefined
+                    if (!cursor) break
                 }
 
                 return {
