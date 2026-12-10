@@ -1,6 +1,5 @@
 import { contentSchedulesRef } from 'vite-hub/content'
 import { isWorkspaceConflict } from 'vite-hub/workspace'
-import { useWorkspaceFiles } from 'vite-hub/workspace/files'
 import { z } from 'zod'
 
 import content from '#server/content'
@@ -18,6 +17,24 @@ function orderConflict() {
         status: 409,
         statusText: 'The list changed. Review the latest order and try again.',
     })
+}
+
+function hasErrorCode(value: unknown, code: string): boolean {
+    return typeof value === 'object' && value !== null && 'code' in value && value.code === code
+}
+
+function throwWorkspaceError(error: unknown): never {
+    if (isWorkspaceConflict(error)) throw orderConflict()
+
+    const cause =
+        typeof error === 'object' && error !== null && 'cause' in error ? error.cause : undefined
+    if (hasErrorCode(error, 'CONTENT_LEASE_HELD') || hasErrorCode(cause, 'CONTENT_LEASE_HELD')) {
+        throw createError({
+            status: 409,
+            statusText: 'An item is being edited. Try again after it is saved.',
+        })
+    }
+    throw error
 }
 
 function orderChanges(
@@ -68,12 +85,19 @@ export default defineEventHandler(async (event) => {
     }
 
     const collection = content.collection(input.model)
-    const { history } = useWorkspaceFiles('content', { mode: 'write' })
-    const [draft, schedulesHead] = await Promise.all([
+    const { history } = useWorkspace('content', { mode: 'write' })
+    const [[draftError, draft], [schedulesHeadError, schedulesHead]] = await Promise.all([
         history.head({ ref: 'draft' }),
         history.head({ ref: contentSchedulesRef }),
     ])
-    const published = draft ? null : await history.head({ ref: 'published' })
+    if (draftError) throwWorkspaceError(draftError)
+    if (schedulesHeadError) throwWorkspaceError(schedulesHeadError)
+
+    const [publishedError, published] = draft
+        ? ([undefined, null] as const)
+        : await history.head({ ref: 'published' })
+    if (publishedError) throwWorkspaceError(publishedError)
+
     const revision = draft ?? published
     const [docs, schedules] = await Promise.all([
         revision ? listCollectionByName(input.model, 'draft', revision.id) : Promise.resolve([]),
@@ -112,52 +136,43 @@ export default defineEventHandler(async (event) => {
         ),
     )
 
-    try {
-        const ifHeads = {
-            [contentSchedulesRef]: schedulesHead?.id ?? null,
-        }
-        const options = {
-            ref: 'draft',
-            ifHead: draft?.id ?? null,
-            ifHeads: published ? { ...ifHeads, published: published.id } : ifHeads,
-            message: `Reorder ${input.model}`,
-            metadata: { actorUserId: session.user.id },
-        }
-        if (draft) await history.commit({ ...options, changes: { put } })
-        else {
-            // Match Content's draft fallback when the workspace only has a published ref.
-            const view = await history.open(revision.id)
-            const entries = (await view.list('', { recursive: true })).filter(
-                (entry) => entry.type === 'file',
-            )
-            const files = Object.fromEntries(
-                await Promise.all(
-                    entries.map(
-                        async ({ path }) =>
-                            [
-                                path,
-                                put[path] ?? (await view.readFile(path, { encoding: 'binary' })),
-                            ] as const,
-                    ),
-                ),
-            )
-            await history.commit({ ...options, files })
-        }
-    } catch (error) {
-        if (isWorkspaceConflict(error)) throw orderConflict()
+    const ifHeads = {
+        [contentSchedulesRef]: schedulesHead?.id ?? null,
+    }
+    const options = {
+        ref: 'draft',
+        ifHead: draft?.id ?? null,
+        ifHeads: published ? { ...ifHeads, published: published.id } : ifHeads,
+        message: `Reorder ${input.model}`,
+        metadata: { actorUserId: session.user.id },
+    }
+    if (draft) {
+        const [commitError] = await history.commit({ ...options, changes: { put } })
+        if (commitError) throwWorkspaceError(commitError)
+    } else {
+        // Match Content's draft fallback when the workspace only has a published ref.
+        const [openError, view] = await history.open(revision.id)
+        if (openError) throwWorkspaceError(openError)
 
-        if (
-            error &&
-            typeof error === 'object' &&
-            'code' in error &&
-            error.code === 'CONTENT_LEASE_HELD'
-        ) {
-            throw createError({
-                status: 409,
-                statusText: 'An item is being edited. Try again after it is saved.',
-            })
-        }
-        throw error
+        const [listError, listed] = await view.list('', { recursive: true })
+        if (listError) throwWorkspaceError(listError)
+
+        const entries = listed.filter((entry) => entry.type === 'file')
+        const files: Record<string, string | Uint8Array> = Object.fromEntries(
+            await Promise.all(
+                entries.map(async ({ path }): Promise<readonly [string, string | Uint8Array]> => {
+                    const existing = put[path]
+                    if (existing !== undefined) return [path, existing]
+
+                    const [readError, bytes] = await view.readFile(path, { encoding: 'binary' })
+                    if (readError) throwWorkspaceError(readError)
+
+                    return [path, bytes]
+                }),
+            ),
+        )
+        const [commitError] = await history.commit({ ...options, files })
+        if (commitError) throwWorkspaceError(commitError)
     }
     return { ok: true }
 })
