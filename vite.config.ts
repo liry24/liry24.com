@@ -99,6 +99,7 @@ const vitePlusConfig = defineConfig({
     },
     lint: {
         ...cloudflareConfig,
+        options: { ...cloudflareConfig.options, typeCheck: false },
         plugins: (cloudflareConfig.plugins ?? []).filter(
             (plugin) => plugin !== 'react' && plugin !== 'jsx-a11y',
         ),

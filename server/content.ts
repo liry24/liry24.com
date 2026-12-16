@@ -14,7 +14,7 @@ async function getGameNamesBySlug() {
     return namesBySlug
 }
 
-export const content = defineContent({
+export default defineContent({
     store: { database: 'default', blob: 'default' },
     route: false,
     access: 'public',
@@ -106,5 +106,3 @@ export const content = defineContent({
         }),
     },
 })
-
-export default content

@@ -1,4 +1,4 @@
-import { probeImage } from 'vite-hub/blob'
+import { probeImage } from 'vite-hub/blob/media'
 
 const mimeExtensions = new Map<string, string>([
     ['image/png', 'png'],
