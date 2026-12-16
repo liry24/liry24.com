@@ -26,6 +26,7 @@ function isSafeComponentDestination(value: unknown): boolean {
 export const postComarkPresetOptions: PresetOptions = {
     include: false,
     annotate: false,
+    calendar: false,
     comments: false,
     diff: false,
     quiz: false,
